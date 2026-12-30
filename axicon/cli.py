@@ -1,0 +1,80 @@
+import argparse
+import sys
+from pathlib import Path
+
+import yaml
+
+from . import Config
+from .deploy import render
+
+
+def main():
+    p = argparse.ArgumentParser(prog="axicon")
+    p.add_argument("--config", default="axicon.yaml")
+    commands = p.add_subparsers(required=True, dest="cmd")
+    commands.add_parser("install-skill")
+    commands.add_parser("validate")
+    commands.add_parser("serve").add_argument("--host", default="127.0.0.1")
+    d = commands.add_parser("deploy")
+    d.add_argument("--image", required=True)
+    d.add_argument("--secret")
+    d.add_argument("--pvc")
+    d.add_argument("--no-monitor", action="store_true")
+    o = commands.add_parser("optimize")
+    o.add_argument("tune")
+    o.add_argument("holdout")
+    o.add_argument("--output", default="release")
+    i = commands.add_parser("init")
+    i.add_argument("path")
+    i.add_argument("--backend", choices=["torch", "cuda", "classic"], default="classic")
+    b = commands.add_parser("benchmark")
+    b.add_argument("--request", default="request.json")
+    b.add_argument("-n", type=int, default=64)
+    pkg = commands.add_parser("package")
+    pkg.add_argument("--output", default="image")
+    pkg.add_argument("--include", action="append", default=[])
+    a = p.parse_args()
+    if a.cmd == "init":
+        from .starter import init
+
+        return init(a.path, a.backend)
+    if a.cmd == "install-skill":
+        target = Path(".agents/skills/research-to-axicon/SKILL.md")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with target.open("x") as f:
+            f.write(Path(__file__).with_name("SKILL.md").read_text())
+        return
+    sys.path.insert(0, str(Path.cwd()))
+    c = Config.model_validate(yaml.safe_load(Path(a.config).read_text()))
+    if c.batch > c.capacity or (c.engine == "triton" and c.batch != 1):
+        p.error("batch exceeds capacity or Triton needs batch=1")
+    if c.engine == "onnx" and c.device != "cpu":
+        p.error("use Triton for GPU ONNX")
+    if a.cmd == "package":
+        from .package import package
+
+        return package(c, a.output, a.include)
+    if a.cmd == "benchmark":
+        import asyncio
+        from .starter import benchmark
+
+        if a.n < 1:
+            p.error("n must be positive")
+        return asyncio.run(benchmark(c, a.request, a.n))
+    if a.cmd == "serve":
+        import uvicorn
+
+        from .service import create_app
+
+        uvicorn.run(create_app(c), host=a.host, port=8080)
+    elif a.cmd == "validate":
+        from .engine import Engine
+
+        Engine(c).warm()
+        print("Warmup OK")
+    elif a.cmd == "deploy":
+        print(render(c, a.image, a.secret, a.pvc, not a.no_monitor))
+    else:
+        from .optimize import optimize
+
+        print(optimize(c, a.tune, a.holdout, a.output))
