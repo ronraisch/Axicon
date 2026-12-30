@@ -1,0 +1,14 @@
+.codex/
+__pycache__/
+*.egg-info/
+*.pyc
+**/data/
+.env
+dist/
+build/
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.onnx
+*.pt
+*.npz
