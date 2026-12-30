@@ -1,0 +1,6 @@
+name: brightness
+version: "1"
+entrypoint: algorithm:Brightness
+sources: {nfs: data}
+size: [8, 8]
+batch: 4
