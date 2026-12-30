@@ -1,0 +1,133 @@
+"""Scaffold a working service and benchmark the actual request pipeline."""
+
+import asyncio, json, time
+from pathlib import Path
+import numpy as np
+import yaml
+from . import Request
+
+CLASSIC = """from axicon import VisionModel
+
+class Model(VisionModel):
+    def predict_batch(self, x):
+        return {"mean": x.mean(axis=(1, 2, 3))}
+"""
+TORCH = """import torch
+from axicon import VisionModel
+
+class Network(torch.nn.Module):
+    def forward(self, x):
+        return {"mean": x.mean(dim=(1, 2, 3))}
+
+class Model(VisionModel):
+    def load_model(self, weights):
+        net = Network()
+        if weights:
+            net.load_state_dict(torch.load(weights, weights_only=True, map_location="cpu"))
+        return net
+"""
+
+
+def init(path, backend):
+    import rasterio
+    from rasterio.transform import from_origin
+
+    root = Path(path)
+    root.mkdir()
+    torch = backend != "classic"
+    cfg = dict(
+        name="my-vision",
+        version="1",
+        entrypoint="algorithm:Model",
+        engine="torch" if torch else "python",
+        device="cuda" if backend == "cuda" else "cpu",
+        size=[128, 128],
+        batch=4,
+        sources={"nfs": "data"},
+    )
+    (root / "axicon.yaml").write_text(yaml.safe_dump(cfg))
+    (root / "algorithm.py").write_text(TORCH if torch else CLASSIC)
+    (root / "data/v1").mkdir(parents=True)
+    rng = np.random.default_rng(42)
+    for name in ["tune", "holdout"]:
+        x = rng.integers(0, 65536, (16, 1, 128, 128), dtype=np.uint16)
+        np.savez(root / (name + ".npz"), pixels=x)
+    with rasterio.open(
+        root / "data/v1/test.tif",
+        "w",
+        driver="GTiff",
+        width=128,
+        height=128,
+        count=1,
+        dtype="uint16",
+        transform=from_origin(0, 128, 1, 1),
+    ) as ds:
+        ds.write(x[0])
+    r = Request(
+        request_id="test",
+        model_version="1",
+        source="nfs",
+        revision="v1",
+        image_id="test.tif",
+        window=dict(x=0, y=0, width=128, height=128),
+    )
+    (root / "request.json").write_text(r.model_dump_json(by_alias=True))
+    (root / "requirements.txt").write_text(
+        "axicon-serving" + ("[torch]" if torch else "") + "==0.1.0\n"
+    )
+    (root / "Containerfile").write_text("""ARG BASE=python:3.12-slim
+FROM ${BASE}
+WORKDIR /app
+ENV HOME=/tmp PYTHONDONTWRITEBYTECODE=1
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY algorithm.py axicon.yaml ./
+USER 10001
+CMD ["axicon","serve","--host","0.0.0.0"]
+""")
+    (root / ".dockerignore").write_text(
+        "*\n!algorithm.py\n!axicon.yaml\n!requirements.txt\n"
+    )
+    (root / ".gitignore").write_text(
+        "*.npz\ndata/\nrelease/\n*.pt\n*.onnx\n__pycache__/\n"
+    )
+    dest = root / ".agents/skills/research-to-axicon"
+    dest.mkdir(parents=True)
+    (dest / "SKILL.md").write_bytes(Path(__file__).with_name("SKILL.md").read_bytes())
+    print(f"cd {root} && axicon validate && axicon benchmark")
+
+
+async def benchmark(c, path, n):
+    from .service import Runtime
+
+    r = Request.model_validate_json(Path(path).read_text())
+    rt = Runtime(c.model_copy(update={"amqp": None}))
+    lat = []
+
+    async def request(i):
+        start = time.perf_counter()
+        result = await rt.predict(r.model_copy(update={"request_id": str(i)}), "http")
+        lat.append((time.perf_counter() - start) * 1000)
+        return result
+
+    async with rt.lifespan(None):
+        first = await request(-1)
+        lat.clear()
+        start = time.perf_counter()
+        for i in range(0, n, c.capacity):
+            await asyncio.gather(
+                *(request(j) for j in range(i, min(i + c.capacity, n)))
+            )
+        elapsed = time.perf_counter() - start
+    print(
+        json.dumps(
+            dict(
+                count=n,
+                tiles_s=n / elapsed,
+                p50_ms=np.median(lat),
+                p95_ms=np.percentile(lat, 95),
+                sample=first,
+            ),
+            indent=2,
+        )
+    )
