@@ -1,0 +1,228 @@
+import asyncio
+import json
+import logging
+import os
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, HTTPException, Response
+from prometheus_client import (
+    CONTENT_TYPE_LATEST,
+    CollectorRegistry,
+    Counter,
+    Gauge,
+    Histogram,
+    generate_latest,
+)
+from pydantic import ValidationError
+
+from . import Request
+from .engine import Engine
+from .pixels import Pixels
+
+
+class Runtime:
+    def __init__(self, c):
+        self.c = c
+        self.queue = asyncio.Queue(c.capacity)
+        self.slots = asyncio.Semaphore(c.capacity)
+        self.registry = CollectorRegistry()
+        self.stage = Histogram(
+            "axicon_stage_seconds", "Processing time", ["stage"], registry=self.registry
+        )
+        self.count = Counter(
+            "axicon_requests",
+            "Completed requests",
+            ["transport", "status"],
+            registry=self.registry,
+        )
+        self.busy = Gauge("axicon_inflight", "Active requests", registry=self.registry)
+        self.batch = Histogram(
+            "axicon_batch",
+            "Inference batch size",
+            buckets=(1, 2, 4, 8, 16, 32, 64),
+            registry=self.registry,
+        )
+        self.ready = False
+        self.connection = None
+        self.processing = set()
+
+    async def batches(self):
+        while True:
+            items = [await self.queue.get()]
+            try:
+                async with asyncio.timeout(self.c.wait_ms / 1000):
+                    while len(items) < self.c.batch:
+                        items.append(await self.queue.get())
+            except TimeoutError:
+                pass
+            self.batch.observe(len(items))
+            import numpy as np
+
+            try:
+                with self.stage.labels("infer").time():
+                    results = await asyncio.to_thread(
+                        lambda: self.engine.run(np.stack([x for x, _ in items]))
+                    )
+                for (_, future), result in zip(items, results, strict=True):
+                    if not future.done():
+                        future.set_result(result)
+            except Exception as exc:
+                for _, future in items:
+                    if not future.done():
+                        future.set_exception(exc)
+
+    async def predict(self, r, transport):
+        c = self.c
+        status = "error"
+        try:
+            if (
+                r.model_version != c.version
+                or r.source not in c.sources
+                or (r.window.height, r.window.width) != c.size
+            ):
+                raise HTTPException(422, "unsupported input")
+            if transport == "http" and self.slots.locked():
+                raise HTTPException(429, "busy")
+            async with self.slots:
+                with self.busy.track_inprogress(), self.stage.labels("total").time():
+                    with self.stage.labels("fetch").time():
+                        tile = await asyncio.wait_for(self.pixels.read(r), c.timeout)
+                    with self.stage.labels("pre").time():
+                        x = await asyncio.to_thread(self.engine.model.preprocess, tile)
+                    f = asyncio.get_running_loop().create_future()
+                    await self.queue.put((x, f))
+                    out = await asyncio.wait_for(f, c.timeout)
+                    with self.stage.labels("post").time():
+                        result = await asyncio.to_thread(
+                            self.engine.model.postprocess, out, tile
+                        )
+                    json.dumps(result, allow_nan=False)
+                    status = "ok"
+                    return {
+                        **result,
+                        "request_id": r.request_id,
+                        "job_id": r.job_id,
+                        "model_version": c.version,
+                        "revision": r.revision,
+                        "status": "ok",
+                        "frame": "tile_pixels",
+                        "schema": 1,
+                    }
+        except HTTPException:
+            raise
+        except TimeoutError:
+            raise HTTPException(504, "timeout") from None
+        except Exception:
+            logging.exception("prediction failed")
+            raise HTTPException(503, "prediction failed") from None
+        finally:
+            self.count.labels(transport, status).inc()
+
+    async def consume(self, msg):
+        task = asyncio.current_task()
+        self.processing.add(task)
+        try:
+            await self.handle(msg)
+        finally:
+            self.processing.discard(task)
+
+    async def handle(self, msg):
+        import aio_pika as aq
+
+        try:
+            r = Request.model_validate_json(msg.body)
+        except ValidationError:
+            return await msg.reject(requeue=False)
+        try:
+            result = await self.predict(r, "rabbit")
+        except HTTPException as e:
+            if e.status_code == 422:
+                return await msg.reject(requeue=False)
+            result = dict(
+                request_id=r.request_id,
+                job_id=r.job_id,
+                model_version=r.model_version,
+                status="error",
+                code=e.status_code,
+            )
+        try:
+            with self.stage.labels("publish").time():
+                await self.channel.default_exchange.publish(
+                    aq.Message(
+                        json.dumps(result).encode(),
+                        delivery_mode=aq.DeliveryMode.PERSISTENT,
+                        correlation_id=r.request_id,
+                        content_type="application/json",
+                    ),
+                    self.c.amqp[1],
+                    mandatory=True,
+                    timeout=self.c.timeout,
+                )
+        except Exception:
+            await asyncio.sleep(1)
+            await msg.nack(requeue=True)
+            raise
+        await msg.ack()
+
+    @asynccontextmanager
+    async def lifespan(self, app):
+        self.engine = Engine(self.c)
+        self.engine.warm()
+        self.pixels = Pixels(self.c)
+        task = asyncio.create_task(self.batches())
+        tag = None
+        try:
+            if self.c.amqp:
+                import aio_pika as aq
+
+                self.connection = await aq.connect_robust(os.environ["AMQP_URL"])
+                self.channel = await self.connection.channel(
+                    publisher_confirms=True, on_return_raises=True
+                )
+                await self.channel.set_qos(prefetch_count=self.c.capacity)
+                q = await self.channel.get_queue(self.c.amqp[0])
+                await self.channel.get_queue(self.c.amqp[1])
+                tag = await q.consume(self.consume)
+            self.ready = True
+            yield
+        finally:
+            self.ready = False
+            if tag:
+                await q.cancel(tag)
+                if self.processing:
+                    _, pending = await asyncio.wait(self.processing.copy(), timeout=60)
+                    for active in pending:
+                        active.cancel()
+                    await asyncio.gather(*pending, return_exceptions=True)
+            if self.connection:
+                await self.connection.close()
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+            await self.pixels.close()
+
+
+def create_app(c):
+    rt = Runtime(c)
+    app = FastAPI(lifespan=rt.lifespan)
+
+    @app.get("/ready")
+    def ready():
+        return Response(
+            status_code=200
+            if rt.ready and (not rt.connection or rt.connection.connected.is_set())
+            else 503
+        )
+
+    @app.get("/live")
+    def live():
+        return {"alive": True}
+
+    @app.get("/metrics")
+    def metrics():
+        return Response(generate_latest(rt.registry), media_type=CONTENT_TYPE_LATEST)
+
+    @app.post("/v1/predict")
+    async def predict(body: Request):
+        return await rt.predict(body, "http")
+
+    return app
