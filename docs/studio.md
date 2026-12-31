@@ -4,15 +4,20 @@ Use Python 3.12 and install the SDK from this checkout. The Studio environment i
 
 ~~~sh
 pip install -e '.[studio,video,experiments,telemetry]'
-axicon install-skill
 axicon studio --root /path/to/workspace
 ~~~
 
 Run install-skill in a new research repository only. The SDK checkout already includes it. Studio binds to loopback on port 7860. Use an isolated environment and a workspace containing only approved projects. Evaluation imports Python and runs subprocesses. File path checks do not sandbox research code. Do not expose the UI or rollout gateway to untrusted users. Disable external integrations for restricted environments. Keep comparison bundles, signed URLs, private outputs and checkpoints outside source control.
 
-## Import and evaluate
+## Choose a workflow
 
-1. Select a research folder under the workspace and scan it. LibCST inventories forward methods and weight files without importing training scripts. Review ambiguous choices. Automatic extraction targets a top-level Torch classifier with a zero-argument constructor, a strict state_dict and one output tensor of logits or log probabilities. Code and static dependencies must fit one file. Detection heads, notebooks, dynamic imports, constructor flags and custom transforms require a reviewed adapter. See [SRCNN](../benchmarks/srcnn/README.md).
+For an existing detector, segmenter, optical flow model or tracker, open **Vision tasks**. Start with [the notebook case](../examples/notebook/README.md) or [the supported package examples](../benchmarks/tasks/README.md). Set the source, weights, task, size and an unused destination. A notebook cell number is zero-based. Review the generated service and certify it with independent evidence. For a classifier follow the section below.
+
+To prepare the operational repository use the הפעלה tab. Confirm the project path from Import points at the converted service. Load the [sample catalog](../examples/organization/catalog.yaml) from within the workspace, preview the contracts and check both namespaces before creating a local repo. See [release prerequisites](operations.md).
+
+## Import and evaluate a classifier
+
+1. Select a research folder under the workspace and scan it. LibCST inventories forward methods and weight files without importing training scripts. Review ambiguous choices. Automatic extraction targets a top-level Torch classifier with a zero-argument constructor, a strict state_dict and one output tensor of logits or log probabilities. Code and static dependencies must fit one file. For dynamic imports, constructor flags or custom transforms that the converter cannot preserve, extract a reviewed adapter. See [SRCNN](../benchmarks/srcnn/README.md).
 2. Enter height, width and normalization. Raw input is CHW uint8 in the declared channel order. Axicon divides by 255 and uses channel-wise mean and std. If exactly one positional literal Normalize call exists it can infer both. Verify the transform, color space and class mapping. Supply memory and CPU limits in the service YAML before testing. The UI uses percentage points. A drop of 0.5 points maps to max_drop 0.005.
 3. Use the original research evaluator to prepare separate NPZ files with allow_pickle disabled. Both contain pixels[N,C,H,W] and labels[N] of zero-based integer class IDs. Holdout also contains normalized[N,C,H,W] float32 and scores[N,K] from the original program. Split by subject, scene or recording and keep a final independent set for research claims. The release command detects identical pixel arrays across splits. It cannot detect shared subjects or correlated crops.
 4. Choose Evaluate. For video, select an existing video service and its search YAML. For classifiers the equivalent terminal workflow is below. The output folder must be new. Replace the placeholder image name before deployment.
