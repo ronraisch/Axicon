@@ -63,7 +63,11 @@ class Runtime:
             try:
                 with self.stage.labels("infer").time(), span("infer"):
                     results = await asyncio.to_thread(
-                        lambda: self.engine.run(np.stack([x for x, _ in items]))
+                        lambda: self.engine.run(
+                            [x for x, _ in items]
+                            if self.c.native
+                            else np.stack([x for x, _ in items])
+                        )
                     )
                 for (_, future), result in zip(items, results, strict=True):
                     if not future.done():
@@ -83,6 +87,24 @@ class Runtime:
                 or (r.window.height, r.window.width) != c.size
             ):
                 raise HTTPException(422, "unsupported input")
+            protocol = c.native.protocol if c.native else None
+            if bool(r.prompt) != (protocol == "prompt") or bool(r.pair) != bool(
+                c.native and c.native.task == "dense"
+            ):
+                raise HTTPException(422, "prompt or image pair incompatible with task")
+            if r.pair and (
+                r.pair.source not in c.sources
+                or (r.pair.window.height, r.pair.window.width) != c.size
+            ):
+                raise HTTPException(422, "invalid second image")
+            if r.prompt:
+                coords = list(r.prompt.points)
+                if r.prompt.box:
+                    coords.extend([r.prompt.box[:2], r.prompt.box[2:]])
+                if any(
+                    not (0 <= x < c.size[1] and 0 <= y < c.size[0]) for x, y in coords
+                ):
+                    raise HTTPException(422, "prompt outside tile")
             if transport == "http" and self.slots.locked():
                 raise HTTPException(429, "busy")
             async with self.slots:
@@ -92,9 +114,35 @@ class Runtime:
                     span("total"),
                 ):
                     with self.stage.labels("fetch").time(), span("fetch"):
-                        tile = await asyncio.wait_for(self.pixels.read(r), c.timeout)
+                        second = None
+                        if r.pair:
+                            other = r.model_copy(
+                                update={
+                                    **r.pair.model_dump(exclude={"window"}),
+                                    "window": r.pair.window,
+                                    "pair": None,
+                                }
+                            )
+                            tile, second = await asyncio.wait_for(
+                                asyncio.gather(
+                                    self.pixels.read(r), self.pixels.read(other)
+                                ),
+                                c.timeout,
+                            )
+                        else:
+                            tile = await asyncio.wait_for(
+                                self.pixels.read(r), c.timeout
+                            )
                     with self.stage.labels("pre").time(), span("pre"):
                         x = await asyncio.to_thread(self.engine.model.preprocess, tile)
+                        if c.native:
+                            x = (
+                                x,
+                                r.prompt,
+                                self.engine.model.preprocess(second)
+                                if second
+                                else None,
+                            )
                     f = asyncio.get_running_loop().create_future()
                     await self.queue.put((x, f))
                     with (
@@ -225,6 +273,9 @@ class Runtime:
 def create_app(c):
     rt = Runtime(c)
     app = FastAPI(lifespan=rt.lifespan)
+    from .dashboard import mount
+
+    mount(app, c, rt)
 
     @app.get("/ready")
     def ready():
