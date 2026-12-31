@@ -10,6 +10,7 @@ import yaml
 
 from . import Tile, load
 from .engine import Engine
+from .hardware import threads, gpu_info
 
 
 def export(c, x, dest):
@@ -101,23 +102,40 @@ def optimize(c, tune, holdout, dest):
     engines = [c]
     report = []
     if c.engine == "torch":
-        engines.append(c.model_copy(update=dict(engine="compile")))
+        if c.device == "cpu" or gpu_info(c) >= (8, 0):
+            engines.append(c.model_copy(update=dict(engine="compile")))
+        if c.device == "cuda" and c.precision == "fp32":
+            for prec in ["fp16", "bf16"] if gpu_info(c) >= (8, 0) else ["fp16"]:
+                engines.append(c.model_copy(update={"precision": prec}))
         if c.device == "cpu":
             try:
                 target = d / "model.onnx"
-                export(c, np.stack([ref_engine.model.preprocess(tiles[0])]), target)
+                export(c, np.stack([evaluator.preprocess(tiles[0])]), target)
                 engines.append(
                     c.model_copy(update=dict(engine="onnx", weights=str(target)))
                 )
             except Exception as ex:
                 report.append(dict(engine="export", error=str(ex)))
+    if c.device == "cpu" and not c.cpu_threads:
+        for cfg in engines.copy():
+            if cfg.engine in ("torch", "onnx"):
+                engines.extend(
+                    cfg.model_copy(update={"cpu_threads": n})
+                    for n in (1, 2, 4)
+                    if n < threads(cfg)
+                )
     choices = []
     for cfg in engines:
         for n in sorted({1, c.batch, *[v for v in [2, 4, 8, 16, 32] if v <= c.batch]}):
             if n > len(tiles):
                 continue
             candidate = cfg.model_copy(update={"batch": n})
-            row = dict(engine=cfg.engine, batch=n)
+            row = dict(
+                engine=cfg.engine,
+                batch=n,
+                precision=cfg.precision,
+                threads=threads(cfg),
+            )
             report.append(row)
             try:
                 e = Engine(candidate)
