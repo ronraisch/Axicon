@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 298" role="img" aria-label="Axicon launch demo. Lime vehicles are boxed by the color detector. Frame 37 of a 180 frame synthetic replay.">
+<defs>
+<g id="car">
+<rect x="-6" y="-17" width="21" height="44" rx="3" fill="#171921"/>
+<rect x="-10" y="-22" width="20" height="44" rx="4"/>
+<rect x="-8" y="-15" width="16" height="7" fill="#131821"/>
+<rect x="-8" y="5" width="16" height="8" fill="#131821"/>
+<path stroke="white" stroke-width="2" d="M-9 19h5M5 19h4"/>
+</g></defs>
+<rect width="1200" height="298" rx="14" fill="#0c0e14"/>
+<g font-family="Arial, sans-serif" fill="white">
+<text x="56" y="66" font-family="monospace" font-size="21" fill="#ccff34">VIDEO LAB  /  180 FRAMES</text>
+<text x="52" y="143" font-size="63" font-weight="bold" letter-spacing="-2">Find the lime cars.</text>
+<text x="55" y="205" font-size="27">Python + OpenCV. No checkpoint.</text>
+<text x="56" y="257" font-size="22" fill="#ccff34">Open the mini project →</text></g>
+<g transform="translate(925 149) rotate(44) scale(.93) translate(-360 -360)">
+<rect width="360" x="180" y="-120" height="960" fill="#30343f"/>
+<path stroke="#9698ab" stroke-width="2" stroke-dasharray="18 21" d="M243 -100v920 M298 -100v920 M422 -100v920 M477 -100v920"/>
+<path stroke="#10121a" stroke-width="11" d="M360 -100v920"/>
+<path stroke="#ecece7" stroke-width="2" d="M187 -100v920 M533 -100v920"/>
+
+<use href="#car" transform="translate(216 111) rotate(0)" fill="#ccff34"/>
+<use href="#car" transform="translate(216 302) rotate(0)" fill="#617195"/>
+<use href="#car" transform="translate(216 493) rotate(0)" fill="#4764ff"/>
+<use href="#car" transform="translate(216 684) rotate(0)" fill="#ff6530"/>
+<use href="#car" transform="translate(216 875) rotate(0)" fill="#ccff34"/>
+<use href="#car" transform="translate(271 248) rotate(0)" fill="#617195"/>
+<use href="#car" transform="translate(271 439) rotate(0)" fill="#4764ff"/>
+<use href="#car" transform="translate(271 630) rotate(0)" fill="#ccff34"/>
+<use href="#car" transform="translate(271 821) rotate(0)" fill="#9ba3ac"/>
+<use href="#car" transform="translate(271 57) rotate(0)" fill="#dddde6"/>
+<use href="#car" transform="translate(326 365) rotate(0)" fill="#ccff34"/>
+<use href="#car" transform="translate(326 556) rotate(0)" fill="#ff6530"/>
+<use href="#car" transform="translate(326 747) rotate(0)" fill="#9ba3ac"/>
+<use href="#car" transform="translate(326 -17) rotate(0)" fill="#dddde6"/>
+<use href="#car" transform="translate(326 174) rotate(0)" fill="#ccff34"/>
+<use href="#car" transform="translate(394 804) rotate(180)" fill="#ff6530"/>
+<use href="#car" transform="translate(394 40) rotate(180)" fill="#9ba3ac"/>
+<use href="#car" transform="translate(394 231) rotate(180)" fill="#ccff34"/>
+<use href="#car" transform="translate(394 422) rotate(180)" fill="#617195"/>
+<use href="#car" transform="translate(394 613) rotate(180)" fill="#4764ff"/>
+<use href="#car" transform="translate(449 13) rotate(180)" fill="#ccff34"/>
+<use href="#car" transform="translate(449 204) rotate(180)" fill="#dddde6"/>
+<use href="#car" transform="translate(449 395) rotate(180)" fill="#617195"/>
+<use href="#car" transform="translate(449 586) rotate(180)" fill="#4764ff"/>
+<use href="#car" transform="translate(449 777) rotate(180)" fill="#ccff34"/>
+<use href="#car" transform="translate(504 150) rotate(180)" fill="#dddde6"/>
+<use href="#car" transform="translate(504 341) rotate(180)" fill="#617195"/>
+<use href="#car" transform="translate(504 532) rotate(180)" fill="#ccff34"/>
+<use href="#car" transform="translate(504 723) rotate(180)" fill="#ff6530"/>
+<use href="#car" transform="translate(504 -41) rotate(180)" fill="#9ba3ac"/>
+<rect x="200" y="83" width="33" height="57" stroke="#ccff34" stroke-width="2" fill="none"/>
+<rect x="255" y="602" width="33" height="57" stroke="#ccff34" stroke-width="2" fill="none"/>
+<rect x="310" y="146" width="33" height="57" stroke="#ccff34" stroke-width="2" fill="none"/>
+<rect x="310" y="337" width="33" height="57" stroke="#ccff34" stroke-width="2" fill="none"/>
+<rect x="378" y="203" width="33" height="57" stroke="#ccff34" stroke-width="2" fill="none"/>
+<rect x="433" y="-6" width="33" height="48" stroke="#ccff34" stroke-width="2" fill="none"/>
+<rect x="488" y="504" width="33" height="57" stroke="#ccff34" stroke-width="2" fill="none"/>
+</g></svg>
