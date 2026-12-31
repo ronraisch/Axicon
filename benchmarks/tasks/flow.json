@@ -1,0 +1,19 @@
+{
+  "stage": "integration",
+  "component": "flow",
+  "version": "1",
+  "commit": "local",
+  "task": "dense",
+  "passed": true,
+  "min_rate": 0,
+  "max_p95_ms": null,
+  "samples": 2,
+  "suite_sha256": "d032ee3e2ff8597ecb339502d843c28fc5639aa4c9d4ebed1b50c35298206cc6",
+  "research_per_s": 2.1593416534413667,
+  "research_p95_ms": 481.1668654514506,
+  "weights_sha256": "01064c6dba73b0fc9fc8edf772248560a00a3acfd62ac6677e9eeebad9680e27",
+  "service_per_s": 1.1094239989429429,
+  "service_p95_ms": 1172.5152173970855,
+  "measurement": "in-process HTTP including pixel reads",
+  "matched": 2
+}
