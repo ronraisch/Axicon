@@ -14,6 +14,7 @@ from tenacity import wait_random_exponential
 
 from . import load
 from .engine import Engine
+from .observe import span
 from .video_io import features, frames, stack_batch
 from .video_state import Session
 
@@ -24,6 +25,10 @@ class Runner:
         self.backoff = wait_random_exponential(multiplier=0.5, min=0.1, max=10)
         self.emit = emit
         self.registry = CollectorRegistry()
+        self.stage = Histogram(
+            "axicon_stage_seconds", "Processing time", ["stage"], registry=self.registry
+        )
+        self.track_ids = {}
         self.events = PCounter(
             "axicon_video_frames",
             "Frame and stream events",
@@ -77,6 +82,7 @@ class Runner:
 
     def init(self):
         self.engine = Engine(self.c)
+        self.engine.stage = self.stage
         self.heads = {k: load(path) for k, path in self.v.heads.items()}
         self.fast = (
             Engine(self.c.model_copy(update={"entrypoint": self.v.fast_model}))
@@ -274,7 +280,8 @@ class Runner:
             ):
                 self.count(k, "expired")
                 continue
-            x, event = self.sessions[k].prepare(f)
+            with span("video.pre"), self.stage.labels("pre").time():
+                x, event = self.sessions[k].prepare(f)
             if event:
                 rows.append({"stream": k, "event": event})
             if x is None:
@@ -286,10 +293,23 @@ class Runner:
             self.batch.observe(len(xs))
             self.batch_count += 1
             engine = self.fast if fast else self.engine
-            raw = engine.run(stack_batch(xs))
+            with span("video.infer"), self.stage.labels("infer").time():
+                raw = engine.run(stack_batch(xs))
             for f, pred in zip(selected, raw, strict=True):
                 k = f.stream
-                out, events = self.sessions[k].consume(pred, f, self.heads)
+                with span("video.post"), self.stage.labels("post").time():
+                    out, events = self.sessions[k].consume(pred, f, self.heads)
+                if isinstance(out, dict) and "detections" in out:
+                    detections = out["detections"]
+                    self.mark(k, "objects", len(detections))
+                    current = {d["track_id"] for d in detections if "track_id" in d}
+                    prev = self.track_ids.get(k, set())
+                    if prev:
+                        self.mark(k, "track_retention", len(prev & current) / len(prev))
+                    self.track_ids[k] = current
+                    scores = [d["score"] for d in detections if "score" in d]
+                    if scores:
+                        self.mark(k, "confidence", float(np.mean(scores)))
                 delay = time.monotonic() - f.received
                 self.latency.labels(k).observe(delay)
                 self.times[k].append(delay * 1000)
@@ -342,7 +362,8 @@ class Runner:
         for row in rows:
             row["version"] = self.c.version
             if self.emit:
-                await self.emit(row)
+                with span("video.publish"), self.stage.labels("publish").time():
+                    await self.emit(row)
 
     async def run(self):
         await asyncio.to_thread(self.init)
