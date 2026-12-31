@@ -1,0 +1,30 @@
+# Research handoff and release
+
+[Notebook walkthrough](../examples/notebook/README.md) · [Sample catalog](../examples/organization/catalog.yaml) · [Answers](../examples/organization/answers.yaml) · [Evidence](../benchmarks/tasks/README.md)
+
+## Researcher decisions
+
+Start from a reviewed research revision and reproducible environment, approved checkpoint and representative input references. Confirm which inference output a consumer needs. Preserve channel order, normalization, crop vs resize, prompt units, class mapping, thresholds and state resets. For dense flow confirm direction and displacement units. For tracking supply an ordered clip and identity expectations. Resolve only actual ambiguities with the researcher. Record the selected cell separately in migration.json. The nine answers below describe deployment.
+
+In Studio load the catalog in the הפעלה tab and preview the bindings before creating a repository. IDs and exact unique display names both work. Only selected entries are copied. Catalog changes require a reviewed refresh of that snapshot.
+
+|Field|Decision|Example|
+|---|---|---|
+|team|Owner and support contact|lava|
+|target|Pair of OpenShift contexts and namespaces|central|
+|source|Pixel or camera source|scenes, shared, mibox or cameras|
+|broker|Queue profile or HTTP only for images|הראביט של צוות לאבה|
+|budget|Total CPU, memory, replicas and GPU type per replica|small|
+|objective|Minimum rate per tested instance and maximum p95 in ms|interactive|
+|quality|Permitted drop in a named supervised metric|strict|
+|layout|Independent Git history|standalone or submodule|
+|dashboard|Publish a TLS Route or keep the page internal|enabled or internal|
+
+## Platform setup
+
+1. Register new endpoints once in a controlled catalog. Keep values in OpenShift Secrets. Use AMQP_URL, AXICON_TOKEN_PIXELS, AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY as appropriate. Use an existing PVC mounted under /data for NFS. Create AXICON_DASH_USER and AXICON_DASH_PASSWORD in the dashboard secret for either mode. Provision separate queues, permissions, Secrets and network access in each namespace. Check the GPU product label against actual nodes.
+2. Install the SDK wheel on runners and mirror pinned packages in the build index, including the reviewed model distribution when no local wheel was bundled. CPU Torch pins must be replaced with compatible CUDA builds and retested for GPU profiles. Provide Podman with NVIDIA CDI on GPU runners. Enable Git LFS, registry authentication and protected environments. Supply a clean checkout for every job and restrict deployment credentials to deploy jobs. Use isolated runners for untrusted changes with release-safe test data.
+3. Run commission from the converted directory. For a submodule choose a destination inside the research checkout, supply a credential-free remote with --remote and publish the component commit before publishing the parent pointer. Review binary redistribution rights. No research notebooks, plots or training data belong in the service.
+4. Supply independent read-only AXICON_INTEGRATION_SUITE and AXICON_PRODUCTION_SUITE directories on runners tagged axicon-integration and axicon-production. Freeze independently captured output, inputs and timings. Each suite.json entry has request, expected and ms. Store pixels under the requested revision. Tracking uses video.mp4 and index instead of request. See the reference script. For a permitted accuracy drop supply labeled evaluation and an additional metric gate. Native certify always checks equivalence. Smoke only checks a loose timeout and correctness.
+5. Each change builds two stage images and runs network-isolated comparisons. Inspect reports/<stage>/comparison.html and comparison.json, including the commit and weights hash. The HTTP path uses in-process requests with local pixels. Verify real source latency, broker delivery, quota, load and failover separately in integration. Share integrations/<stage>.json with authorized consumers. It includes contract, support, coordinates and queue information.
+6. Protected manual deployment applies manifests after server validation and checks rollout health. The dashboard ships inside the component. Reapplying an unchanged Route requires no separate dashboard deployment. The job prints the HTTPS URL. If changing to internal, explicitly remove any earlier Route. The page shows a single pod. Use Prometheus and Grafana for aggregate history. Check AGENTS.md for diagnostics.
