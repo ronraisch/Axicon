@@ -1,5 +1,4 @@
 import asyncio
-import os
 from concurrent.futures import ThreadPoolExecutor
 from threading import local
 from importlib.metadata import entry_points
@@ -9,6 +8,11 @@ import httpx
 import numpy as np
 
 from . import Tile
+from .fetch import Fetcher
+
+
+class OutsideRaster(ValueError):
+    pass
 
 
 def raster(root, r, c, cache, handles):
@@ -50,7 +54,7 @@ def raster(root, r, c, cache, handles):
     width = min(ds.width - w.x, w.width)
     height = min(ds.height - w.y, w.height)
     if min(width, height) <= 0:
-        raise ValueError("outside raster")
+        raise OutsideRaster("outside raster")
     if any(ds.dtypes[i - 1] != c.dtype for i in c.bands):
         raise ValueError("source dtype mismatch")
     # Sequential codecs can decode most of the image to serve each small crop.
@@ -78,7 +82,7 @@ def raster(root, r, c, cache, handles):
 
 
 class Pixels:
-    def __init__(self, c):
+    def __init__(self, c, registry=None):
         self.c = c
         self.cache = local()
         self.handles = set()
@@ -86,6 +90,7 @@ class Pixels:
             max_workers=min(c.capacity, c.raster_workers), thread_name_prefix="raster"
         )
         self.client = httpx.AsyncClient(follow_redirects=False)
+        self.fetcher = Fetcher(c, registry)
         self.plugins = {}
         for name, root in c.sources.items():
             if root.startswith("plugin:"):
@@ -104,48 +109,11 @@ class Pixels:
     async def read(self, r):
         c = self.c
         root = c.sources[r.source]
-        shape = (len(c.bands), *c.size)
+        shape = (len(c.bands), r.window.height, r.window.width)
         if r.source in self.plugins:
             t = await self.plugins[r.source].read(r)
         elif root.startswith(("http://", "https://")):
-            headers = {}
-            if token := os.getenv("AXICON_TOKEN_" + r.source.upper()):
-                headers["Authorization"] = "Bearer " + token
-            n = int(np.prod(shape)) * np.dtype(c.dtype).itemsize
-            data = bytearray()
-            async with self.client.stream(
-                "POST",
-                root,
-                json=dict(
-                    image_id=r.image_id,
-                    revision=r.revision,
-                    window=r.window.model_dump(),
-                    bands=c.bands,
-                ),
-                headers=headers,
-                timeout=c.timeout,
-            ) as resp:
-                resp.raise_for_status()
-                if resp.headers.get("X-Revision") != r.revision:
-                    raise ValueError("revision mismatch")
-                fmt = resp.headers.get("X-Mask", "none")
-                if fmt not in ("none", "u8"):
-                    raise ValueError("unsupported mask")
-                size = n + (int(np.prod(c.size)) if fmt == "u8" else 0)
-                async for chunk in resp.aiter_bytes():
-                    if len(data) + len(chunk) > size:
-                        raise ValueError("oversize")
-                    data.extend(chunk)
-            if len(data) != size:
-                raise ValueError("truncated response")
-            t = Tile(
-                np.frombuffer(
-                    memoryview(data)[:n], dtype=np.dtype(c.dtype).newbyteorder("<")
-                ).reshape(shape),
-                np.ones(c.size, bool)
-                if fmt == "none"
-                else np.frombuffer(data, offset=n, dtype=np.bool_).reshape(c.size),
-            )
+            t = await self.fetcher.read(self.client, r)
         else:
             t = await asyncio.get_running_loop().run_in_executor(
                 self.pool, raster, root, r, c, self.cache, self.handles
@@ -153,7 +121,7 @@ class Pixels:
         if (
             t.pixels.shape != shape
             or t.pixels.dtype != c.dtype
-            or t.valid.shape != c.size
+            or t.valid.shape != shape[1:]
             or t.valid.dtype != bool
         ):
             raise ValueError("invalid tile")
