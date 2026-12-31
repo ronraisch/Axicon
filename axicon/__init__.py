@@ -48,7 +48,64 @@ class FetchPolicy(Strict):
     )
 
 
+class Camera(Strict):
+    uri: str
+    roi: tuple[NonNegativeInt, NonNegativeInt, PositiveInt, PositiveInt] | None = None
+    offset: float = 0
+    priority: int = Field(1, ge=1, le=16)
+    start: float = Field(0, ge=0)
+
+
+class Video(Strict):
+    streams: dict[str, Camera]
+    mode: Literal["offline", "paced", "live"] = "offline"
+    decoder: Literal["auto", "cpu", "nvdec", "torchcodec"] = "auto"
+    decode_threads: PositiveInt = 1
+    policy: Literal[
+        "process_all", "latest", "fixed_fps", "adaptive", "deadline", "motion_based"
+    ] = "process_all"
+    fps: float = Field(10, gt=0)
+    min_fps: float = Field(1, gt=0)
+    buffer: PositiveInt = 8
+    latency_ms: PositiveInt = 500
+    stale_seconds: float = Field(10, gt=0)
+    reset_seconds: float = Field(10, gt=0)
+    reconnects: NonNegativeInt = 5
+    motion_threshold: float = Field(3, ge=0)
+    deduplicate: bool = False
+    window: PositiveInt = 1
+    stride: PositiveInt = 1
+    sync_ms: NonNegativeInt | None = None
+    tracker: Literal["byte", "bot"] | None = None
+    heads: dict[str, str] = {}
+    fast_model: str | None = None
+    checkpoint_dir: str | None = None
+    checkpoint_every: PositiveInt = 30
+    clips_dir: str | None = None
+    pre_seconds: float = Field(2, ge=0)
+    post_seconds: float = Field(2, ge=0)
+    clip_frames: PositiveInt = 180
+    event_gap: float = Field(0.5, ge=0)
+    sink: str | None = None
+    max_frames: PositiveInt | None = None
+
+    @model_validator(mode="after")
+    def check(self):
+        import re
+
+        if not self.streams or any(
+            not re.fullmatch("[A-Za-z0-9_-]{1,64}", s) for s in self.streams
+        ):
+            raise ValueError("invalid camera IDs")
+        if self.min_fps > self.fps:
+            raise ValueError("min_fps exceeds fps")
+        if self.sync_ms is not None and self.policy == "latest":
+            raise ValueError("latest breaks sync")
+        return self
+
+
 class Config(Strict):
+    video: Video | None = None
     fetch: dict[str, FetchPolicy] = {}
     name: str = Field(pattern="^[a-z][a-z0-9-]{0,39}$")
     version: str
@@ -76,6 +133,17 @@ class Config(Strict):
 
     @model_validator(mode="after")
     def validate_fetch_sources(self):
+        if self.video:
+            if self.video.sync_ms is not None and self.batch < len(self.video.streams):
+                raise ValueError("sync requires batch >= stream count")
+            if (
+                self.video.decoder == "torchcodec"
+                and self.device == "cuda"
+                and self.engine not in ("torch", "compile")
+            ):
+                raise ValueError("device frames require a torch engine")
+            if self.video.decoder == "torchcodec" and self.video.mode == "live":
+                raise ValueError("live inputs require PyAV")
         for name in self.fetch:
             if not self.sources.get(name, "").startswith(("http://", "https://")):
                 raise ValueError(f"fetch policy requires HTTP source {name}")
@@ -93,7 +161,9 @@ PixelBlock = Tile
 
 class VisionModel:
     def preprocess(self, tile):
-        return tile.pixels.astype(np.float32)
+        if isinstance(tile.pixels, np.ndarray):
+            return tile.pixels.astype(np.float32)
+        return tile.pixels.float()
 
     def postprocess(self, outputs, tile):
         return {k: v.tolist() for k, v in outputs.items()}
@@ -102,3 +172,13 @@ class VisionModel:
 def load(path):
     mod, attr = path.split(":")
     return getattr(import_module(mod), attr)
+
+
+class StatefulVideoModel(VisionModel):
+    """One independent state per camera. Override consume for temporal logic."""
+
+    def create_state(self):
+        return {}
+
+    def consume(self, outputs, frame, state):
+        return self.postprocess(outputs, frame)
