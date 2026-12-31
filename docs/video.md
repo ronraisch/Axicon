@@ -71,7 +71,7 @@ The example requires matching model code, installed tracker extras, writable sto
 
 ## Choosing settings
 
-Use examples/video/search.yaml for offline replay or examples/video/streams.yaml with mode paced for capacity. Provide two distinct recordings. Run from the service directory. Axicon tries a bounded Cartesian grid of batches, buffers, decoders, threads, rates, engines and stream copies. The trials limit truncates in configuration order. Copies duplicate inputs for load testing only. The winner retains the original camera set.
+Use examples/video/search.yaml for offline replay or examples/video/streams.yaml with mode paced for capacity. Provide two distinct recordings. Run from the service directory. Axicon tries a bounded Cartesian grid of batches, buffers, decoders, threads, rates, engines and stream copies. Optuna evaluates the full grid when it fits the budget. Larger spaces use seeded TPE sampling, which can repeat candidates. Reports are sorted in configuration order and preserve the trial index. Copies duplicate inputs for load testing only. The winner retains the original camera set.
 
 Offline ranks aggregate FPS. Paced replay limits arrivals by media time and ranks the number of streams passing min_realtime and the worst stream latency. Each trial must pass every repeat. P95 covers post-decode waiting and compute, not capture-to-sink latency. Recording samples are bounded in frames, but full prediction records are retained for scoring. Use small outputs for tuning. Sinks, clips and state persistence are disabled during search. Validate their cost separately.
 
