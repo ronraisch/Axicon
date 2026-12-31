@@ -97,6 +97,7 @@ def migrate(
     name="vision",
     p95=200,
     cell=None,
+    notebook_weights=None,
 ):
     w = Path(weights).resolve(strict=True)
     if not re.fullmatch(
@@ -108,7 +109,7 @@ def migrate(
         from .intake import entry
 
         nb = Path(source).resolve()
-        source, call = entry(source, w, cell)
+        source, call = entry(source, notebook_weights or w, cell)
         for root in [nb.parent, nb.parent.parent]:
             if (
                 (root / "setup.py").is_file() or (root / "pyproject.toml").is_file()
