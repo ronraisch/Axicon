@@ -2,7 +2,20 @@
 
 The [release profile](ship.yaml) selects the box-prompt experiment in Meta's [original SAM predictor notebook](https://github.com/facebookresearch/segment-anything/blob/main/notebooks/predictor_example.ipynb). It uses the original truck image. The notebook specifies ViT-H on CUDA. This example explicitly substitutes ViT-B, its checkpoint and CPU for both paths. The original notebook remains untouched.
 
-## One-time setup for the agent
+## Start without YAML
+
+Run `axicon studio --root "$WORK"` in a trusted environment with Studio, the research package and its dependencies installed. Use one checkout per subfolder. In **Ship**, enter the checkout folder relative to the workspace. Leave CPU selected or choose CUDA. Click **Scan folder**.
+
+| Research checkout | Inputs inside it | Choice when ambiguous |
+|---|---|---|
+| Original SAM | Predictor notebook, referenced image and a local checkpoint such as sam_vit_b_01ec64.pth | Box or box plus points, and checkpoint |
+| RF-DETR detection | Package exposing from_checkpoint, local detector weights and a JPEG, PNG or WebP in the root, images/ or samples/ | Sample and checkpoint |
+
+**Create profile** writes ship.yaml inside that checkout, exclusively. Existing profiles are reusable from the dropdown. Review the selected cells, image, device and checkpoint substitutions before **Ship this model**. Scanning parses Python without running it. Shipping executes trusted code including entire setup cells and package builds. Use disposable checkouts. Keep generated files and weights private.
+
+The SAM scanner follows variable assignments and set_image backwards from a single-mask prediction. Dynamic control flow, hidden state and arbitrary notebook commands require manual review. Detection uses a 0.5 confidence threshold and rejects empty baselines. A successful preview compares one example through the local API. It does not establish accuracy or capacity. For other protocols supply a reviewed frozen suite. Organizational bindings are optional for local use. To generate CI and deployment artifacts use approved catalog and answers paths as below.
+
+## Preconfigured example with organizational bindings
 
 Use a dedicated trusted workspace, Python 3.12, Git LFS and a configured Git identity. Install compatible PyTorch and torchvision wheels. From the Axicon checkout install `python -m pip install -e '.[studio,video]' matplotlib`. Place the reviewed SAM checkout at $WORK/research and the authorized ViT-B checkpoint at $WORK/sam_vit_b_01ec64.pth. The checkout must include notebooks/images/truck.jpg. Use a disposable working copy because package builds can write build metadata.
 
