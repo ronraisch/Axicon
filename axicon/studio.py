@@ -218,9 +218,17 @@ def build(root, monitor=None):
             def describe(path):
                 try:
                     recipe = prepare(root, path)
+                    registered = recipe.source.startswith("torchvision.models.")
                     return card(
-                        Path(recipe.source).name,
-                        f"{recipe.task.upper()}   /   {recipe.variant or 'model'}   /   {recipe.device.upper()}   /   "
+                        recipe.source.split(":")[-1]
+                        if registered
+                        else Path(recipe.source).name,
+                        (
+                            "LIBRARY BASELINE · "
+                            if registered and not recipe.reference_root
+                            else ""
+                        )
+                        + f"{recipe.task.upper()}   /   {recipe.variant or 'model'}   /   {recipe.device.upper()}   /   "
                         + (
                             f"cell {recipe.cell}"
                             if recipe.cell is not None
@@ -254,6 +262,23 @@ def build(root, monitor=None):
                 )
                 generate = gr.Button("Create profile")
 
+            with gr.Accordion(
+                "Custom code or uncertain results? Prepare agent handoff", open=False
+            ):
+                inspect_code = gr.Button("Collect entrypoints")
+                handoff = gr.Textbox(
+                    label="Copy to your coding agent · local paths only",
+                    lines=8,
+                    interactive=False,
+                )
+
+                def make_brief(folder):
+                    from .registry import brief
+
+                    return brief(local(root, folder))
+
+                inspect_code.click(make_brief, folder, handoff)
+
             def inspect_folder(folder, device):
                 try:
                     items = list(autoship.options(root, folder, device))
@@ -270,7 +295,6 @@ def build(root, monitor=None):
                 except Exception as e:
                     raise gr.Error(str(e)) from e
 
-            scan_project.click(inspect_folder, [folder, device], selected)
             with gr.Row():
                 with gr.Column(scale=3, elem_id="ship-left"):
                     summary = gr.HTML(
@@ -288,6 +312,9 @@ def build(root, monitor=None):
                         label="Reviewed release profile",
                         elem_id="ship-profile",
                     )
+                    scan_project.click(
+                        lambda: (None, None), None, [choice, selected]
+                    ).then(inspect_folder, [folder, device], selected)
                     generate.click(write_profile, [folder, device, selected], choice)
                     choice.change(describe, choice, summary)
                     launch = gr.Button(
@@ -385,7 +412,12 @@ def build(root, monitor=None):
                                 thumb = overlay(root / event["run"])
                                 links += f'<img style="display:block;margin-top:15px;border-radius:10px;max-width:100%;max-height:250px" src="data:image/jpeg;base64,{thumb}" alt="Verified mask over the research image">'
                             status = card(
-                                "Service live" if url else "Replay passed",
+                                (
+                                    "Library replay passed"
+                                    if recipe.source.startswith("torchvision.models.")
+                                    and not recipe.reference_root
+                                    else ("Service live" if url else "Replay passed")
+                                ),
                                 f"{report['matched']}/{report['samples']} matched  ·  P95 {report['service_p95_ms']:.1f} ms  ·  Local",
                                 links,
                             )

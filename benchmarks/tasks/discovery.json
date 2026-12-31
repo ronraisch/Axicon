@@ -1,0 +1,104 @@
+{
+  "tracking": {
+    "stage": "local",
+    "component": "trackers-develop",
+    "version": "1",
+    "commit": "local",
+    "task": "tracking",
+    "passed": true,
+    "min_rate": 0.0,
+    "max_p95_ms": 120000,
+    "samples": 12,
+    "suite_sha256": "bcc72b3eba99fc75fa6c5af2ae0103b1500f385456383bedd676ee247e45d10c",
+    "research_per_s": 8.45828214331391,
+    "research_p95_ms": 132.6204979479371,
+    "weights_sha256": "a79551df90c79834bcd3bb3845ef9d966b5449a3a9b2833ae8404778ca5d65d2",
+    "service_per_s": 4.480379597834302,
+    "service_p95_ms": 2050.0835834980535,
+    "measurement": "video post-decode",
+    "matched": 12,
+    "reference_modules": {
+      "torchvision.models.detection.ssdlite": "installed",
+      "trackers": "trackers-develop/src/trackers/__init__.py"
+    },
+    "source_hashes": {
+      "torchvision.models.detection.ssdlite": "f69f0d6883c80a2d80f9d6c3e286b5c99c8a3b7d31e54486cf65cd6ff974f597",
+      "trackers": "3c1145ae05d4cebdc0a2151f1520b2ae7dfce2ff399d2cc59b0fc36981ab417b"
+    }
+  },
+  "segmentation": {
+    "stage": "local",
+    "component": "vision-0-23-0",
+    "version": "1",
+    "commit": "local",
+    "task": "segmentation",
+    "passed": true,
+    "min_rate": 0.0,
+    "max_p95_ms": 120000,
+    "samples": 1,
+    "suite_sha256": "89b0ed30226e6a7711745dc724a750a002bbc9e8e33afaa92dc70447359d7849",
+    "research_per_s": 0.15114339651494438,
+    "research_p95_ms": 6616.233477994683,
+    "weights_sha256": "bf2d0c1efbc936eeee2bc95a48e80ebc86b891f61b0106485937fc29f9315fc0",
+    "service_per_s": 0.15622739955852608,
+    "service_p95_ms": 6400.925848000043,
+    "measurement": "loopback HTTP including pixel reads",
+    "matched": 1,
+    "reference_modules": {
+      "torchvision.models.detection.mask_rcnn": "vision-0.23.0/torchvision/models/detection/mask_rcnn.py"
+    },
+    "source_hashes": {
+      "torchvision.models.detection.mask_rcnn": "28aff430b1193fd1967c20c497a989b9804789d5a874661f3f18b246629684d1"
+    }
+  },
+  "dense": {
+    "stage": "local",
+    "component": "vision-0-23-0",
+    "version": "1",
+    "commit": "local",
+    "task": "dense",
+    "passed": true,
+    "min_rate": 0.0,
+    "max_p95_ms": 120000,
+    "samples": 2,
+    "suite_sha256": "0f08c43be42b0a4ecc98052a26a50a8040cc4224a4c7883409085155a62fcd94",
+    "research_per_s": 1.425602039035228,
+    "research_p95_ms": 745.8611627462233,
+    "weights_sha256": "01064c6dba73b0fc9fc8edf772248560a00a3acfd62ac6677e9eeebad9680e27",
+    "service_per_s": 1.0114660478956379,
+    "service_p95_ms": 1139.1084693001176,
+    "measurement": "loopback HTTP including pixel reads",
+    "matched": 2,
+    "reference_modules": {
+      "torchvision.models.optical_flow.raft": "vision-0.23.0/torchvision/models/optical_flow/raft.py"
+    },
+    "source_hashes": {
+      "torchvision.models.optical_flow.raft": "1d89f39616e3b8e89f56cbdc813e6707793a5116b331746cf80b0450e9e8cd38"
+    }
+  },
+  "detection": {
+    "stage": "local",
+    "component": "vision-0-23-0",
+    "version": "1",
+    "commit": "local",
+    "task": "detection",
+    "passed": true,
+    "min_rate": 0.0,
+    "max_p95_ms": 120000,
+    "samples": 1,
+    "suite_sha256": "29bed7db8b4a6629544a3661f7f3cd14d7159a331ca002c65788d52280da0dad",
+    "research_per_s": 7.123157846111896,
+    "research_p95_ms": 140.38717400399037,
+    "weights_sha256": "a79551df90c79834bcd3bb3845ef9d966b5449a3a9b2833ae8404778ca5d65d2",
+    "service_per_s": 2.456604312054162,
+    "service_p95_ms": 407.0659630015143,
+    "measurement": "loopback HTTP including pixel reads",
+    "matched": 1,
+    "reference_modules": {
+      "torchvision.models.detection.ssdlite": "vision-0.23.0/torchvision/models/detection/ssdlite.py"
+    },
+    "source_hashes": {
+      "torchvision.models.detection.ssdlite": "f69f0d6883c80a2d80f9d6c3e286b5c99c8a3b7d31e54486cf65cd6ff974f597"
+    }
+  }
+}

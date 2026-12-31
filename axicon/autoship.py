@@ -20,6 +20,7 @@ def files(folder):
             and d
             not in {
                 "tests",
+                "test",
                 "build",
                 "dist",
                 "shipments",
@@ -134,9 +135,16 @@ def options(root, folder, device):
             name=name, weights=rel, device=device, **kw
         )
 
+    from .registry import candidates, exports_loader
+
+    registries = candidates(paths, weights, base, add)
     for path in paths:
         rel = str(path.relative_to(base))
-        if path.suffix == ".ipynb":
+        if (
+            path.suffix == ".ipynb"
+            and path.stat().st_size <= 16_000_000
+            and b"set_image" in path.read_bytes()
+        ):
             for i, setup, strings, prompt in prompts(path):
                 old = [
                     s
@@ -146,15 +154,13 @@ def options(root, folder, device):
                 if len(old) != 1:
                     continue
                 for w in weights:
-                    variant = re.search(r"vit_[a-z0-9]+", w.name)
-                    if not variant:
+                    keys = set().union(*(r for r in registries if r & strings))
+
+                    matches = [k for k in keys if k in w.stem]
+                    if len(matches) != 1:
                         continue
-                    v = variant.group()
-                    changes = {
-                        s: v
-                        for s in strings
-                        if re.fullmatch("vit_[a-z0-9]+", s) and s != v
-                    }
+                    v = matches[0]
+                    changes = {s: v for s in keys & strings if s != v}
                     if old[0] != w.name:
                         changes[old[0]] = w.name
                     other = "cuda" if device == "cpu" else "cpu"
@@ -172,7 +178,7 @@ def options(root, folder, device):
         if (
             path.name == "__init__.py"
             and path.parent.parent in (base, base / "src")
-            and "from_checkpoint" in path.read_text()
+            and exports_loader(path)
         ):
             for sample in paths:
                 if sample.suffix.lower() in {
@@ -192,7 +198,7 @@ def options(root, folder, device):
                         )
     if not result:
         raise ValueError(
-            "No supported prompt notebook or detection package with a sample image"
+            "No supported contract. Review the research entrypoint or supply a frozen suite"
         )
     return result
 

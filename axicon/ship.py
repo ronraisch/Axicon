@@ -32,6 +32,7 @@ class Recipe(Strict):
     device: Literal["cpu", "cuda"] = "cpu"
     reference_cells: list[int] = []
     replace_literals: dict[str, str] = {}
+    reference_root: str | None = None
     sample: str | None = None
     suite: str | None = None
     size: tuple[int, int] | None = None
@@ -51,8 +52,22 @@ def prepare(root, filename):
     if not path.is_file():
         raise ValueError("Choose a reviewed ship.yaml under the workspace")
     p = Recipe.model_validate(read(path))
-    for key in ["source", "weights", "sample", "suite", "catalog", "answers"]:
+    for key in [
+        "source",
+        "weights",
+        "reference_root",
+        "sample",
+        "suite",
+        "catalog",
+        "answers",
+    ]:
         value = getattr(p, key)
+        if key == "source" and value.startswith("torchvision.models."):
+            from .registry import builders
+
+            if value not in {v[0] for v in builders().values()}:
+                raise ValueError("Unknown registered source")
+            continue
         if value:
             file, sep, attr = (
                 value.partition(":") if key == "source" else (value, "", "")
@@ -63,7 +78,11 @@ def prepare(root, filename):
             setattr(p, key, str(full) + sep + attr)
     if bool(p.catalog) != bool(p.answers):
         raise ValueError("Select both catalog and answers")
-    if p.sample and (p.task != "detection" or not Path(p.source).is_dir()):
+    if (
+        p.sample
+        and not p.source.startswith("torchvision.models.")
+        and (p.task != "detection" or not Path(p.source).is_dir())
+    ):
         raise ValueError("Sample capture needs a detection package")
     if sum(map(bool, (p.suite, p.reference_cells, p.sample))) != 1:
         raise ValueError("Choose reference_cells or a frozen suite or a sample")
@@ -73,7 +92,7 @@ def prepare(root, filename):
         raise ValueError("Notebook capture needs a single-mask prediction cell")
     if not p.reference_cells and p.replace_literals:
         raise ValueError("Overrides require fresh notebook capture")
-    if p.task == "tracking" and not p.size:
+    if p.task == "tracking" and not p.size and not p.sample:
         raise ValueError("Specify tracking size")
     if p.source.endswith(".ipynb"):
         from .intake import entry
@@ -100,6 +119,8 @@ def convert(p, suite):
     if not cases:
         raise ValueError("Empty research suite")
     size = p.size
+    if p.task == "tracking" and p.sample:
+        size = tuple(cases[0]["size"])
     if p.task != "tracking":
         win = cases[0]["request"]["window"]
         size = size or (win["height"], win["width"])

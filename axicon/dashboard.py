@@ -9,39 +9,79 @@ from fastapi.responses import HTMLResponse
 PAGE = """<!doctype html><html lang="he" dir="rtl"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Axicon · מצב השירות</title>
 <style>
-body{margin:0;background:#f2f6f8;color:#152e40;font:16px system-ui}main{max-width:1100px;margin:auto;padding:4vw}
-header,.line{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-header{border-bottom:1px solid #cddce1;padding-bottom:15px}b{color:#007968}
-section,article{border-radius:15px;background:white;padding:20px;margin:18px 0;box-shadow:0 1px 5px #183c5010}
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:12px}article{margin:5px 0}
-strong{display:block;font-size:28px;margin-top:9px;direction:ltr;text-align:right}
-small{color:#425d6c}h1{margin-bottom:8px}h2{font-size:19px}.line{padding:14px 0;border-bottom:1px solid #e2ebed}
-em{font-style:normal;background:#d4f7ee;color:#046551;padding:7px 15px;border-radius:25px}
-.bad{background:#ffe7db;color:#8d2600}#bars .line span{min-width:140px}progress{accent-color:#087a71;width:25%}
-</style><main><header><b>AXICON &nbsp; / &nbsp; תפעול</b><small id="clock">טוען נתונים</small><em id="health">מתחבר</em></header>
-<h1 id="name"></h1><p id="env"></p><div class="cards" id="cards"></div>
-<section><h2>מסלול הבקשה</h2><small>זמן ממוצע מאז עליית המופע. שלבים חופפים אינם מצטברים.</small><div id="bars"></div></section>
-<section><h2>חיבורים ואחריות</h2><div id="links"></div></section>
-<section><h2>איפה להתחיל לבדוק?</h2><div id="tips"></div></section>
-<small>המדדים הם של מופע יחיד. להשוואה בין מופעים ולמגמות לאורך זמן יש להשתמש ב־Grafana.</small></main>
+*{box-sizing:border-box}body{margin:0;background:#101114;color:#ecedef;font:15px Arial,sans-serif;font-variant-numeric:tabular-nums}
+main,header>div{max-width:1260px;margin:auto;padding:0 4%}header{border-bottom:1px solid #38393d;background:#18191c}
+header>div,.row,.line{display:flex;align-items:center;justify-content:space-between;gap:14px}
+header>div{height:57px;direction:ltr}header b{letter-spacing:2px;font-size:16px}i{color:#d2fa60;font:bold italic 23px monospace;letter-spacing:-3px;margin-right:10px}
+small,#env,.muted,summary{color:#acb1bb;font-size:14px}#health{color:#bfe981;font-weight:bold;margin-right:16px}#health.bad,.warn{color:#ff9976}
+h1{font-size:clamp(26px,4vw,39px);letter-spacing:-1.5px;margin:0 0 6px;overflow-wrap:anywhere}
+.title{padding:28px 0 24px}#env{direction:ltr;text-align:right;overflow-wrap:anywhere}
+button{color:#ddd;background:transparent;border:1px solid #505257;padding:9px 16px;font:inherit;cursor:pointer;border-radius:4px;white-space:nowrap}
+button:hover{background:#303236}section,.strip,details{background:#191a1e;border:1px solid #35363c;border-radius:4px}
+.strip{display:grid;grid-template-columns:repeat(4,1fr);padding:18px 0}
+article{padding:0 23px;border-left:1px solid #383940}article:last-child{border:0}
+strong{display:block;font:500 35px/1.3 monospace;direction:ltr;text-align:right;margin-top:5px;letter-spacing:-1px}
+article:first-child strong{color:#d2fa60}.grid{display:grid;grid-template-columns:1.25fr 1fr;gap:14px;margin:14px 0}
+section,details{padding:20px;min-width:0}h2{font-size:17px;margin:0 0 6px}
+.line{padding:11px 0;border-bottom:1px solid #303136;font-size:14px}.line:last-child{border:0}bdi{overflow-wrap:anywhere}
+#bars .line{display:grid;grid-template-columns:1.55fr 1fr 96px;gap:8px}#bars bdi{direction:ltr;text-align:left;font:13px monospace}
+.bar{background:#303137;height:7px;direction:ltr}.bar div{height:100%;background:#76a9ff}.hot div{background:#ffbb6b}
+#bars,#links{margin-top:12px}summary{cursor:pointer}details{margin-bottom:14px}footer{padding:4px 0 25px}
+#chart{width:100%;height:238px;display:block;margin-top:10px}#dist{display:flex;align-items:end;height:110px;gap:4px;direction:ltr;margin:17px 0 10px;border-bottom:1px solid #494b51}
+#dist div{flex:1;background:#82acd9;min-width:0;position:relative}#dist div:hover{background:#d2fa60}#dist span{position:absolute;top:-18px;width:100%;text-align:center;font:12px monospace}
+.axis{font:12px monospace;color:#a8a9ae;direction:ltr}
+@media(max-width:800px){.grid{grid-template-columns:1fr}.strip{grid-template-columns:1fr 1fr;padding:0}article{padding:12px}article:nth-child(2){border:0}strong{font-size:27px}section{padding:15px}header small{font-size:12px}#bars .line{grid-template-columns:1.7fr .5fr 80px}#bars bdi{font-size:12px}.title{flex-wrap:wrap}}
+</style>
+<header><div><b><i>///</i> AXICON</b><div dir="rtl"><small id="clock"></small><span id="health" role="status">מתחבר</span></div></div></header>
+<main><div class="row title"><div><h1 id="name" dir="auto"></h1><div id="env"></div></div><button id="pause">השהיית עדכונים</button></div>
+<div class="strip" id="cards"></div>
+<div class="grid"><section><h2>קצב עיבוד</h2><small id="window"></small><canvas id="chart" role="img" aria-label="קצב לפי זמן"></canvas></section>
+<section><h2>זמן לפי שלב</h2><small>ממוצע במופע הנוכחי · השלבים עשויים לחפוף</small><div id="bars"></div></section>
+<section><h2 id="hist"></h2><small>מספר תצפיות בכל טווח מאז הפעלת המופע</small><div id="dist"></div><div class="row axis"><span>≤5 ms</span><span>100–250 ms</span><span>&gt;10 s</span></div></section>
+<section><h2>חיבורים ואחריות</h2><div id="links"></div></section></div>
+<details id="help"><summary>אבחון תקלות</summary><div id="tips"></div></details>
+<footer><small>נתוני מופע יחיד · עדכון כל שתי שניות · היסטוריה מלאה ב־Grafana</small></footer></main>
 <script>
 const el=id=>document.getElementById(id),add=(p,t,x)=>{let n=document.createElement(t);n.textContent=x;p.append(n);return n};
-let prev=null;
-async function update(){
-try{let res=await fetch('/dashboard/status',{cache:'no-store'});if(!res.ok)throw Error();
-let d=await res.json(),now=Date.now(),fps=prev&&prev.pod===d.pod&&d.count>=prev.count?(d.count-prev.count)*1000/(now-prev.time):null;
-prev={...d,time:now};el('name').textContent=d.component;el('env').textContent=[d.stage,d.pod,d.task].join('   ·   ');
-el('clock').textContent='עדכון אחרון '+new Date().toLocaleTimeString('he-IL');
-el('health').textContent=d.ready?'מוכן':'לא מוכן';el('health').className=d.ready?'':'bad';
-for(let id of ['cards','bars','links','tips'])el(id).replaceChildren();
-for(let [k,v] of [['קצב לשנייה',fps==null?'—':fps.toFixed(1)],['הושלמו',d.count],['שגיאות',d.errors],['פעילים',d.busy]]){
-let c=add(el('cards'),'article','');add(c,'small',k);add(c,'strong',v)}
+let prev=null,historyPoints=[],paused=false,pending=false;
+function plot(){
+ const a=el('chart'),w=a.clientWidth,h=a.clientHeight,c=a.getContext('2d'),ratio=devicePixelRatio;
+ a.width=w*ratio;a.height=h*ratio;c.scale(ratio,ratio);c.direction='ltr';c.font='12px monospace';c.fillStyle='#aeb2bc';
+ const data=historyPoints,max=Math.max(1,Math.ceil(Math.max(...data.map(p=>p.rate))*1.1));
+ const y=v=>h-28-v/max*(h-46),x=i=>42+i*(w-54)/Math.max(1,data.length-1);
+ for(let j=0;j<=4;j++){let v=j*max/4;c.fillText(+v.toFixed(2),1,y(v)+4);c.fillRect(42,y(v),w-54,.27)}
+ if(data.length<2){c.textAlign='center';c.fillText('ממתין לדגימות קצב',w/2+15,h/2);return}
+ c.beginPath();data.forEach((p,i)=>c.lineTo(x(i),y(p.rate)));c.strokeStyle='#d2fa60';c.lineWidth=2;c.stroke();
+ c.lineTo(w-12,y(0));c.lineTo(42,y(0));c.fillStyle='#d2fa6018';c.fill();
+ c.fillStyle='#aeb2bc';for(let i of [0,data.length-1]){c.textAlign=i?'right':'left';c.fillText(new Date(data[i].time).toTimeString().slice(0,8),x(i),h-5)}
+}
 function line(id,k,v){let n=add(el(id),'div','');n.className='line';add(n,'span',k);add(n,'bdi',v);return n}
-for(let [k,v] of Object.entries(d.stages)){let n=line('bars',k,v==null?'ממתין לנתונים':v.toFixed(2)+' ms');let bar=add(n,'progress','');bar.max=Math.max(1,...Object.values(d.stages));bar.value=v||0}
-for(let [k,v] of Object.entries(d.links))line('links',k,v);
-for(let t of d.tips)add(el('tips'),'p',t)
-}catch(e){el('health').textContent='אין תקשורת';el('health').className='bad'}}
-update();setInterval(update,4000)</script></html>"""
+async function update(){
+ if(paused||pending)return;pending=true;
+ try{let res=await fetch('/dashboard/status',{cache:'no-store',signal:AbortSignal.timeout(6000)});if(!res.ok)throw Error();
+ let d=await res.json(),now=Date.now(),rate=prev&&prev.pod===d.pod&&d.count>=prev.count&&now>prev.time?(d.count-prev.count)*1000/(now-prev.time):null;
+ if(rate===null)historyPoints=[];else historyPoints.push({rate,time:now});historyPoints=historyPoints.slice(-60);prev={...d,time:now};
+ el('name').textContent=d.component;el('env').textContent=[d.stage,d.task,d.pod].join('  /  ');
+ el('clock').textContent='עודכן '+new Date().toLocaleTimeString('he-IL');
+ el('health').textContent=d.ready?'● מוכן':'● לא מוכן';el('health').className=d.ready?'':'bad';
+ for(let id of ['cards','bars','links','tips','dist'])el(id).replaceChildren();
+ let unit=d.video?'פריימים לשנייה':'בקשות לשנייה';
+ el('window').textContent=unit+' · עד 60 דגימות אחרונות בדפדפן';plot();
+ for(let [k,v] of [[unit,rate===null?'—':rate.toFixed(2)],['הושלמו',d.count],['שגיאות',d.errors],[d.video?'זרמים פעילים':'בטיפול',d.busy]]){
+ let a=add(el('cards'),'article','');add(a,'small',k);let num=add(a,'strong',v);if(k==='שגיאות'&&v)num.className='warn'}
+ const max=Math.max(...Object.values(d.stages)),slow=Math.max(...d.individual);
+ for(let [k,v] of Object.entries(d.stages)){if(v===null)continue;let n=line('bars',k,v.toFixed(2)+' ms'),track=document.createElement('div');track.className='bar'+(v===slow&&v>0?' hot':'');n.insertBefore(track,n.lastChild);add(track,'div','').style.width=100*v/(max||1)+'%'}
+ if(!el('bars').childElementCount)add(el('bars'),'p','עדיין אין מדידות');
+ el('hist').textContent=d.video?'התפלגות זמן ההסקה':'התפלגות זמן הבקשה';
+ let top=Math.max(1,...d.buckets.map(r=>r.count));
+ for(let b of d.buckets){let n=add(el('dist'),'div','');n.style.height=85*b.count/top+'%';n.title=b.label+' · '+b.count;if(b.count)add(n,'span',b.count)}
+ if(!d.buckets.length)el('dist').textContent='ממתין למדידות';
+ for(let [k,v] of Object.entries(d.links))line('links',k,v);
+ for(let t of d.tips)add(el('tips'),'p',t);
+ if(!d.ready)el('help').open=true;
+ }catch(e){prev=null;el('health').textContent='אין תקשורת';el('health').className='bad'}finally{pending=false}}
+el('pause').onclick=()=>{paused=!paused;el('pause').textContent=paused?'חידוש עדכונים':'השהיית עדכונים';prev=null;if(!paused)update()};
+window.addEventListener('resize',plot);update();setInterval(update,2000)</script></html>"""
 
 
 def mount(app, c, worker):
@@ -99,6 +139,25 @@ def mount(app, c, worker):
             timings[label] = (
                 1000 * total("axicon_stage_seconds_sum", stage=key) / n if n else None
             )
+        bucket_stage = "infer" if c.video else "total"
+        buckets = []
+        prev = 0
+        lower = "0"
+        for sample in sorted(
+            (
+                s
+                for s in samples
+                if s.name == "axicon_stage_seconds_bucket"
+                and s.labels["stage"] == bucket_stage
+            ),
+            key=lambda s: float(s.labels["le"]),
+        ):
+            upper = float(sample.labels["le"]) * 1000
+            buckets.append(
+                dict(label=f"{lower} – {upper:g} ms", count=sample.value - prev)
+            )
+            prev = sample.value
+            lower = f"{upper:g}"
         links = {
             "צוות אחראי": os.getenv("AXICON_OWNER", "local"),
             "Image streamer · מקור פיקסלים": os.getenv(
@@ -139,6 +198,11 @@ def mount(app, c, worker):
             "שליפה איטית? בדקו זמני API והרשאות S3. הסקה איטית? השוו לגודל האצווה ולמשאבים בדוח המחקר."
         )
         return dict(
+            individual=[
+                timings[labels[k]] for k in ("fetch", "pre", "infer", "post", "publish")
+            ],
+            video=bool(c.video),
+            buckets=buckets,
             component=c.name,
             task=c.native.task if c.native else c.engine,
             stage=os.getenv("AXICON_STAGE", "local"),

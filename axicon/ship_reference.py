@@ -17,6 +17,10 @@ def capture(plan, output):
     source = Path(plan["source"])
     weights = Path(plan["weights"])
     if plan.get("sample"):
+        if plan["source"].startswith("torchvision.models."):
+            from .vision_reference import capture_registered
+
+            return capture_registered(plan, output)
         from importlib import import_module
 
         from .convert_task import discover
