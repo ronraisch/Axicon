@@ -3,10 +3,13 @@ requires=["setuptools>=70"]
 build-backend="setuptools.build_meta"
 [project]
 name="axicon-serving"
-version="0.3.1"
+version="0.4.0"
 requires-python=">=3.12"
 dependencies=["fastapi>=0.115,<1","uvicorn","httpx[socks]>=0.27","pydantic>=2.10,<3","numpy>=2","pyyaml","prometheus-client","aio-pika>=9","rasterio>=1.4"]
 [project.optional-dependencies]
+video=["av>=18","opencv-python-headless>=4.10","tenacity>=9"]
+tracking=["av>=18","tenacity>=9","trackers>=2.7,<3","supervision>=0.30"]
+s3=["s3fs"]
 cpu=["onnxruntime"]
 torch=["torch>=2.6","onnx","onnxscript"]
 triton=["tritonclient[grpc]"]
