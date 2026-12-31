@@ -13,6 +13,10 @@ def package(c, destination, extra, minimal=False):
         Path(c.entrypoint.split(":")[0].replace(".", "/") + ".py"),
         *map(Path, extra),
     ]
+    if c.native:
+        files = list(map(Path, extra))
+        if c.native.wheel:
+            files.append(Path(c.native.wheel))
     if c.weights:
         files.append(Path(c.weights))
     for file in files:
@@ -41,17 +45,24 @@ def package(c, destination, extra, minimal=False):
         if any(cam.uri.startswith("s3://") for cam in c.video.streams.values()):
             groups.append("s3")
         extra_spec = "[" + ",".join(groups) + "]"
-    (d / "requirements.txt").write_text(deps + f"\naxicon-serving{extra_spec}==0.5.0\n")
+    (d / "requirements.txt").write_text(deps + f"\naxicon-serving{extra_spec}==0.6.0\n")
     (d / "Containerfile").write_text("""ARG BASE=python:3.12-slim
 FROM ${BASE}
 WORKDIR /app
 ENV HOME=/tmp PYTHONDONTWRITEBYTECODE=1
 COPY requirements.txt .
+__WHEELS__
 RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
 USER 10001
 CMD ["axicon","serve","--host","0.0.0.0"]
 """)
+    docker = d / "Containerfile"
+    docker.write_text(
+        docker.read_text().replace(
+            "__WHEELS__", "COPY wheels/ wheels/" if c.native and c.native.wheel else ""
+        )
+    )
     manifest = {}
     for path in sorted(d.rglob("*")):
         if path.is_file():
