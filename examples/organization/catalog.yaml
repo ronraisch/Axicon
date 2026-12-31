@@ -1,0 +1,48 @@
+# Example data only. Secret values belong in the target namespace.
+teams:
+  lava: {label: "צוות לאבה", support: "lava-oncall"}
+targets:
+  central:
+    label: "OpenShift · מרכזי"
+    integration: {context: "oc-test", namespace: "lava-integration", dashboardSecret: "axicon-dashboard"}
+    production: {context: "oc-prod", namespace: "lava-production", dashboardSecret: "axicon-dashboard"}
+pixels:
+  mibox:
+    label: "Image streamer · MiBox"
+    integration: {uri: "https://mibox.test.example.invalid/crops", secret: "mibox-reader"}
+    production: {uri: "https://mibox.prod.example.invalid/crops", secret: "mibox-reader"}
+  scenes:
+    label: "Image streamer · S3 scenes"
+    integration: {uri: "s3://staging-scenes/images", secret: "s3-reader"}
+    production: {uri: "s3://prod-scenes/images", secret: "s3-reader"}
+  shared:
+    label: "Image streamer · NFS"
+    integration: {uri: "/data/images", pvc: "test-images"}
+    production: {uri: "/data/images", pvc: "prod-images"}
+  cameras:
+    label: "Video streamer · cameras"
+    integration: {uri: "env://CAMERA_1", secret: "test-camera"}
+    production: {uri: "env://CAMERA_1", secret: "prod-camera"}
+brokers:
+  lava:
+    label: "הראביט של צוות לאבה"
+    integration: {secret: "rabbit-lava-int", prefix: "test.lava"}
+    production: {secret: "rabbit-lava-prod", prefix: "prod.lava"}
+  disabled:
+    label: "ללא RabbitMQ"
+    integration: {}
+    production: {}
+budgets:
+  small: {label: "CPU · 2 cores · 4 GiB", cpu: 2, memoryGi: 4, replicas: 1, gpu: none}
+  dual: {label: "CPU · 8 cores · 16 GiB · 2 replicas", cpu: 8, memoryGi: 16, replicas: 2, gpu: none}
+  l4: {label: "1 L4 · 4 cores · 16 GiB", cpu: 4, memoryGi: 16, replicas: 1, gpu: L4, product: NVIDIA-L4}
+  v100: {label: "1 V100 · 4 cores · 16 GiB", cpu: 4, memoryGi: 16, replicas: 1, gpu: V100, product: Tesla-V100-SXM2-32GB}
+  a100: {label: "1 A100 · 8 cores · 32 GiB", cpu: 8, memoryGi: 32, replicas: 1, gpu: A100, product: NVIDIA-A100-SXM4-40GB}
+  h100: {label: "1 H100 · 8 cores · 32 GiB", cpu: 8, memoryGi: 32, replicas: 1, gpu: H100, product: NVIDIA-H100-80GB-HBM3}
+objectives:
+  smoke: {label: "בדיקה תפקודית בלבד", minRate: 0, p95: 120000}
+  interactive: {label: "10 requests/s · P95 200ms", minRate: 10, p95: 200}
+  streams: {label: "25 frames/s · P95 120ms", minRate: 25, p95: 120}
+quality:
+  strict: {label: "שקילות לפלט הייחוס", drop: 0}
+  half: {label: "עד חצי נקודת אחוז במדד מתויג", drop: 0.005}
