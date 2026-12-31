@@ -132,6 +132,10 @@ def optimize(c, tune, holdout, dest):
             candidate = cfg.model_copy(update={"batch": n})
             row = dict(
                 engine=cfg.engine,
+                device=cfg.device,
+                hardware=__import__("torch").cuda.get_device_name()
+                if cfg.device == "cuda" and cfg.engine in ("torch", "compile")
+                else cfg.device,
                 batch=n,
                 precision=cfg.precision,
                 threads=threads(cfg),
@@ -140,7 +144,13 @@ def optimize(c, tune, holdout, dest):
             try:
                 e = Engine(candidate)
                 e.warm()
+                if cfg.device == "cuda" and cfg.engine in ("torch", "compile"):
+                    import torch
+
+                    torch.cuda.reset_peak_memory_stats()
                 pred, stats = measure(e, tiles, n)
+                if cfg.device == "cuda" and cfg.engine in ("torch", "compile"):
+                    row["peak_cuda_bytes"] = torch.cuda.max_memory_allocated()
                 row.update(stats)
                 row["quality"] = gate(evaluator, ref, pred, labels, c.max_drop)
                 if stats["p95_ms"] > c.p95_ms:
