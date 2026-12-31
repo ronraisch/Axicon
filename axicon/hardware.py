@@ -46,3 +46,55 @@ def threads(c):
             else os.cpu_count() or 1,
         ),
     )
+
+
+def matrix(c):
+    """Report real warmups on attached hardware and policy-only rows elsewhere."""
+    from importlib.util import find_spec
+    from .engine import Engine
+
+    rows = []
+    gpu = None
+    if find_spec("torch"):
+        import torch
+
+        if torch.cuda.is_available():
+            gpu = torch.cuda.get_device_name()
+    for name, cc in {"cpu": None, **CAPABILITIES}.items():
+        local = cc is None or bool(gpu and re.search(r"\b" + name + r"\b", gpu, re.I))
+        if c.engine in {"torch", "compile"}:
+            options = [("torch", "fp32"), ("compile", "fp32")]
+            if cc:
+                options.extend([("torch", "fp16"), ("torch", "bf16")])
+        else:
+            options = [(c.engine, c.precision)]
+        for engine, precision in options:
+            row = {"target": name, "engine": engine, "precision": precision}
+            rows.append(row)
+            if engine == "triton":
+                row["state"] = "remote target requires server metadata"
+                continue
+            if cc and (
+                engine not in ("torch", "compile")
+                or (cc < (8, 0) and (engine == "compile" or precision == "bf16"))
+            ):
+                row["state"] = "excluded by runtime policy"
+                continue
+            if not local:
+                row["state"] = "unmeasured"
+                continue
+            candidate = c.model_copy(
+                update={
+                    "engine": engine,
+                    "precision": precision,
+                    "device": "cuda" if cc else "cpu",
+                    "gpu": name if cc else "auto",
+                }
+            )
+            try:
+                Engine(candidate).warm()
+            except Exception as exc:
+                row.update(state="failed", reason=type(exc).__name__)
+            else:
+                row.update(state="warmup passed", hardware=gpu if cc else "cpu")
+    return rows
