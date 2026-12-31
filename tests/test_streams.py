@@ -121,7 +121,8 @@ def test_windows(files, name):
     asyncio.run(run())
 
 
-def test_live_crop(tmp_path):
+@pytest.mark.parametrize("max_pixels", [None, 200])
+def test_live_crop(tmp_path, max_pixels):
     import socket, threading, time
     import uvicorn
     from axicon.crops import crop_app
@@ -141,7 +142,9 @@ def test_live_crop(tmp_path):
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         port = listener.getsockname()[1]
-        server = uvicorn.Server(uvicorn.Config(crop_app(c, "disk"), log_level="error"))
+        server = uvicorn.Server(
+            uvicorn.Config(crop_app(c, "disk", max_pixels), log_level="error")
+        )
         thread = threading.Thread(
             target=server.run, kwargs={"sockets": [listener]}, daemon=True
         )
@@ -160,7 +163,9 @@ def test_live_crop(tmp_path):
                     )
                 )
                 try:
-                    for p in path.iterdir():
+                    for p in (
+                        [path / "compressed.png"] if max_pixels else path.iterdir()
+                    ):
                         with rasterio.open(p) as ds:
                             ref = ds.read([3, 1, 2])
                         for x, y in [(3, 4), (370, 275)]:
