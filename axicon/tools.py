@@ -4,12 +4,34 @@ from pathlib import Path
 
 def register(commands):
     commands.add_parser("matrix")
+    x = commands.add_parser("commission")
+    x.add_argument("--catalog", required=True)
+    x.add_argument("--answers", required=True)
+    x.add_argument("--destination", required=True)
+    x.add_argument("--remote")
+    x.add_argument("--include", action="append", default=[])
+    x = commands.add_parser("certify")
+    x.add_argument("suite")
+    x.add_argument("--stage", choices=["integration", "production"], required=True)
+    x.add_argument("--output", default="reports")
+    x.add_argument("--min-rate", type=float, default=0)
+    x.add_argument("--p95", type=float)
     s = commands.add_parser("studio")
     s.add_argument("--root", default=".")
     s.add_argument("--port", type=int, default=7860)
     s.add_argument("--monitor")
     commands.add_parser("inspect").add_argument("path", nargs="?", default=".")
     x = commands.add_parser("convert")
+    x.add_argument(
+        "--task",
+        choices=["classification", "detection", "segmentation", "dense", "tracking"],
+        default="classification",
+    )
+    x.add_argument("--variant")
+    x.add_argument("--cell", type=int)
+    x.add_argument("--threshold", type=float, default=0.5)
+    x.add_argument("--tracker", choices=["byte", "bot"], default="byte")
+    x.add_argument("--name", default="vision")
     x.add_argument("source")
     x.add_argument("weights")
     x.add_argument("destination")
@@ -19,7 +41,7 @@ def register(commands):
     x.add_argument("--device", default="cpu")
     x.add_argument("--drop", type=float, default=0)
     x.add_argument("--p95", type=int, default=200)
-    x.add_argument("--batch", type=int, default=8)
+    x.add_argument("--batch", type=int)
     x = commands.add_parser("release")
     x.add_argument("tune")
     x.add_argument("holdout")
@@ -87,6 +109,21 @@ def run(a):
         return Config.model_validate(yaml.safe_load(Path(a.config).read_text()))
 
     match a.cmd:
+        case "certify":
+            from .certify import certify
+
+            return certify(config(), a.suite, a.stage, a.output, a.min_rate, a.p95)
+        case "commission":
+            from .organization import commission, read
+
+            return commission(
+                config(),
+                read(a.catalog),
+                read(a.answers),
+                a.destination,
+                a.remote,
+                a.include,
+            )
         case "matrix":
             from .hardware import matrix
 
@@ -94,6 +131,24 @@ def run(a):
         case "inspect":
             return inventory(a.path)
         case "convert":
+            if a.task != "classification":
+                from .convert_task import migrate
+
+                return migrate(
+                    a.source,
+                    a.weights,
+                    a.destination,
+                    a.size,
+                    a.task,
+                    a.variant,
+                    a.device,
+                    a.threshold,
+                    a.batch if a.batch is not None else 1,
+                    a.tracker,
+                    a.name,
+                    a.p95,
+                    cell=a.cell,
+                )
             return convert(
                 a.source,
                 a.weights,
@@ -104,7 +159,7 @@ def run(a):
                 a.device,
                 a.drop,
                 a.p95,
-                a.batch,
+                a.batch if a.batch is not None else 8,
             )
         case "release":
             return release(config(), a.tune, a.holdout, a.output, a.image)
