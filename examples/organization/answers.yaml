@@ -1,0 +1,9 @@
+team: lava
+target: central
+source: scenes
+broker: lava
+budget: small
+objective: smoke
+quality: strict
+layout: standalone
+dashboard: enabled
