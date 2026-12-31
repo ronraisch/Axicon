@@ -1,0 +1,15 @@
+name: video-edges
+version: "1"
+entrypoint: algorithm:Edges
+sources: {}
+size: [180,320]
+dtype: uint8
+bands: [1,2,3]
+batch: 8
+wait_ms: 4
+video:
+  streams:
+    camera1: {uri: 'env://CAMERA_1'}
+  mode: offline
+  policy: process_all
+  buffer: 4
