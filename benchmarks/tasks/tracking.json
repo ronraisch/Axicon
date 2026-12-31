@@ -1,0 +1,19 @@
+{
+  "stage": "integration",
+  "component": "tracking",
+  "version": "1",
+  "commit": "local",
+  "task": "tracking",
+  "passed": true,
+  "min_rate": 0,
+  "max_p95_ms": null,
+  "samples": 12,
+  "suite_sha256": "47ec2f52550edd329666677ab4dab9a7d1deec33fce81c1a16835a940888d0ee",
+  "research_per_s": 2.6037093551804937,
+  "research_p95_ms": 419.0387117989303,
+  "weights_sha256": "d8d6b9ee57d4d0ed2b1f305163624712a0532cb7bce0c747317984fc5457440d",
+  "service_per_s": 1.898936327701221,
+  "service_p95_ms": 4922.819275801157,
+  "measurement": "video post-decode",
+  "matched": 12
+}
