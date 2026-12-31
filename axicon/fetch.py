@@ -4,7 +4,8 @@ import asyncio
 from dataclasses import dataclass
 from email.utils import parsedate_to_datetime
 import os
-import random
+from tenacity import wait_random_exponential
+from types import SimpleNamespace
 import time
 import httpx
 import numpy as np
@@ -40,7 +41,9 @@ def retry_delay(header, attempt):
                 return max(0, parsedate_to_datetime(header).timestamp() - time.time())
             except (ValueError, TypeError, OverflowError):
                 pass
-    return random.uniform(0.05, 0.15) * 2**attempt
+    return wait_random_exponential(multiplier=0.15, min=0.05, max=3)(
+        SimpleNamespace(attempt_number=attempt + 1)
+    )
 
 
 @dataclass
