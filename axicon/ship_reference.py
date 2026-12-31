@@ -16,6 +16,42 @@ def capture(plan, output):
 
     source = Path(plan["source"])
     weights = Path(plan["weights"])
+    if plan.get("sample"):
+        from importlib import import_module
+
+        from .convert_task import discover
+
+        sys.path[:0] = [str(source / "src"), str(source)]
+        spec = discover(str(source), weights, "detection", None, plan["threshold"])
+        net = import_module(spec.module).from_checkpoint(
+            str(weights), device=plan["device"]
+        )
+        image = Image.open(plan["sample"]).convert("RGB")
+        start = time.perf_counter()
+        out = net.predict(image, threshold=plan["threshold"])
+        ms = (time.perf_counter() - start) * 1000
+        items = [
+            dict(xyxy=b.tolist(), class_id=int(c), score=float(s))
+            for b, c, s in zip(out.xyxy, out.class_id, out.confidence, strict=True)
+            if s >= plan["threshold"]
+        ]
+        if not items:
+            raise ValueError("No detections. Choose a representative image")
+        (output / "r1").mkdir(parents=True)
+        image.save(output / "r1/input.png")
+        req = dict(
+            source="local",
+            revision="r1",
+            image_id="input.png",
+            window=dict(x=0, y=0, width=image.width, height=image.height),
+        )
+        (output / "suite.json").write_text(
+            json.dumps(
+                [dict(request=req, expected=dict(detections=items), ms=ms)],
+                allow_nan=False,
+            )
+        )
+        return
     nb = nbformat.read(source, 4)
     indices = plan["reference_cells"]
     cell = plan["cell"]
