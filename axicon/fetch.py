@@ -8,7 +8,7 @@ import random
 import time
 import httpx
 import numpy as np
-from prometheus_client import Counter
+from prometheus_client import Counter, Gauge
 from . import FetchPolicy, Tile, Window
 
 
@@ -63,12 +63,26 @@ class Fetcher:
             registry=registry,
         )
         self.cooldown = {}
+        self.active = Gauge(
+            "axicon_pixel_inflight",
+            "Outstanding HTTP reads",
+            ["source"],
+            registry=registry,
+        )
+        self.limits = {
+            name: asyncio.Semaphore(c.fetch.get(name, FetchPolicy()).max_concurrency)
+            for name in c.sources
+        }
 
     async def read(self, client, r, stats=None):
         policy = self.c.fetch.get(r.source, FetchPolicy())
         stats = stats or Stats()
         root = r.window
         output = None
+        # At most max_concurrency workers per parent. Never await a child
+        # while holding an HTTP slot. The stack only stores pending windows.
+        pending = asyncio.LifoQueue()
+        failed = False
 
         def event(kind):
             self.events.labels(r.source, kind).inc()
@@ -115,17 +129,46 @@ class Fetcher:
                 )
             stats.splits += 1
             event("split_" + reason)
-            # Depth first. A dead endpoint fails on the first branch, not 4**depth calls.
-            for child in children(w):
-                await visit(child, depth + 1, ambiguous)
-                # Only infer a temporary limit after a smaller request actually worked.
-                if reason == "ambiguous":
-                    stats.smallest_failure = min(stats.smallest_failure or area, area)
+            pieces = list(children(w))
+            if reason == "ambiguous":
+                # Confirm the endpoint can recover before scheduling the siblings.
+                await visit(pieces.pop(0), depth + 1, ambiguous)
+                stats.smallest_failure = min(stats.smallest_failure or area, area)
+            for child in reversed(pieces):
+                pending.put_nowait((child, depth + 1, ambiguous))
             return output
+
+        async def worker():
+            nonlocal failed
+            while not failed:
+                args = await pending.get()
+                try:
+                    await visit(*args)
+                except Exception:
+                    failed = True
+                    raise
+                finally:
+                    pending.task_done()
 
         try:
             async with asyncio.timeout(self.c.timeout):
-                return await visit(root, 0, 0)
+                result = await visit(root, 0, 0)
+                if pending.empty():
+                    return result
+                try:
+                    async with asyncio.TaskGroup() as group:
+                        tasks = [
+                            group.create_task(worker())
+                            for _ in range(
+                                min(policy.max_concurrency, policy.max_requests)
+                            )
+                        ]
+                        await pending.join()
+                        for task in tasks:
+                            task.cancel()
+                except* FetchError as errors:
+                    raise errors.exceptions[0] from None
+                return result
         except TimeoutError:
             event("deadline")
             raise FetchError("deadline", True) from None
@@ -135,46 +178,63 @@ class Fetcher:
 
     async def attempt(self, client, r, w, policy, stats, event):
         for i in range(policy.retries + 1):
-            wait = self.cooldown.get(r.source, 0) - time.monotonic()
-            if wait > 0:
-                raise FetchError("rate_limited", True)
-            if stats.calls >= policy.max_requests:
-                raise FetchError("request_budget")
-            stats.calls += 1
-            event("request")
-            delay = None
-            try:
-                async with asyncio.timeout(policy.attempt_seconds):
-                    return await self.single(client, r, w, policy), None
-            except httpx.HTTPStatusError as exc:
-                code = exc.response.status_code
-                event(f"http_{code}")
-                if code in (401, 403, 404):
-                    raise FetchError(f"http_{code}") from None
-                if code == 429 or (
-                    code == 503
-                    and (
-                        code not in policy.size_statuses
-                        or "Retry-After" in exc.response.headers
-                    )
-                ):
-                    delay = retry_delay(exc.response.headers.get("Retry-After"), i)
-                    self.cooldown[r.source] = time.monotonic() + delay
-                elif code in policy.size_statuses:
-                    return None, "size"
-                elif code in (500, 502, 504):
-                    return None, "ambiguous"
-                elif code != 408:
-                    raise FetchError(f"http_{code}") from None
-            except (
-                httpx.RemoteProtocolError,
-                httpx.ReadError,
-                httpx.ReadTimeout,
-                TimeoutError,
-            ):
-                return None, "ambiguous"
-            except httpx.TransportError:
-                pass
+            while True:
+                wait = self.cooldown.get(r.source, 0) - time.monotonic()
+                if wait > 0:
+                    await asyncio.sleep(wait)
+                async with self.limits[r.source]:
+                    if (
+                        stats.smallest_failure is not None
+                        and w.width * w.height >= stats.smallest_failure
+                    ):
+                        return None, "observed_limit"
+                    wait = self.cooldown.get(r.source, 0) - time.monotonic()
+                    if wait > 0:
+                        # Do not consume an attempt while another request is cooling down.
+                        continue
+                    if stats.calls >= policy.max_requests:
+                        raise FetchError("request_budget")
+                    stats.calls += 1
+                    event("request")
+                    delay = None
+                    try:
+                        async with asyncio.timeout(policy.attempt_seconds):
+                            with self.active.labels(r.source).track_inprogress():
+                                return await self.single(client, r, w, policy), None
+                    except httpx.HTTPStatusError as exc:
+                        code = exc.response.status_code
+                        event(f"http_{code}")
+                        if code in (401, 403, 404):
+                            raise FetchError(f"http_{code}") from None
+                        if code == 429 or (
+                            code == 503
+                            and (
+                                code not in policy.size_statuses
+                                or "Retry-After" in exc.response.headers
+                            )
+                        ):
+                            delay = retry_delay(
+                                exc.response.headers.get("Retry-After"), i
+                            )
+                            self.cooldown[r.source] = max(
+                                self.cooldown.get(r.source, 0), time.monotonic() + delay
+                            )
+                        elif code in policy.size_statuses:
+                            return None, "size"
+                        elif code in (500, 502, 504):
+                            return None, "ambiguous"
+                        elif code != 408:
+                            raise FetchError(f"http_{code}") from None
+                    except (
+                        httpx.RemoteProtocolError,
+                        httpx.ReadError,
+                        httpx.ReadTimeout,
+                        TimeoutError,
+                    ):
+                        return None, "ambiguous"
+                    except httpx.TransportError:
+                        pass
+                    break
             if i == policy.retries:
                 raise FetchError("upstream_unavailable", True)
             event("retry")
