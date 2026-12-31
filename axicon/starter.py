@@ -109,6 +109,20 @@ CMD ["axicon","serve","--host","0.0.0.0"]
     (root / ".gitignore").write_text(
         "*.npz\ndata/\nrelease/\n*.pt\n*.onnx\n__pycache__/\n"
     )
+    check = "axicon video --output results.jsonl" if video else "axicon benchmark -n 8"
+    topic = "video" if video else "model"
+    (root / "AGENTS.md").write_text(
+        f"""# Working on this Axicon service
+
+Start here in the service directory. Run `axicon guide {topic}` and read axicon.yaml and algorithm.py. For exact fields use `axicon guide --schema config`. The SDK source is unnecessary for ordinary model changes.
+
+1. Establish the original transform, output coordinates, weights and independent examples. Preserve research code and secrets outside the service.
+2. Keep input shapes and the batch axis stable. Update tests for edge cases and compare predictions to the baseline on held-out data.
+3. After reviewing code and configuring local inputs, run `axicon validate` then `{check}`. Use a fresh output path for each replay. Synthetic samples prove wiring only.
+4. Use `axicon guide verify` for accuracy and speed. Report commit, hardware, input size, p95 and missing evidence. Use `axicon guide debug` for failures and `axicon guide release` for deployment planning. Publish or deploy only on explicit instruction.
+""",
+        encoding="utf-8",
+    )
     dest = root / ".agents/skills/research-to-axicon"
     dest.mkdir(parents=True)
     (dest / "SKILL.md").write_bytes(Path(__file__).with_name("SKILL.md").read_bytes())
