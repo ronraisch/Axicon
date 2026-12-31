@@ -25,4 +25,4 @@ axicon="axicon.cli:main"
 [tool.setuptools]
 packages=["axicon"]
 [tool.setuptools.package-data]
-axicon=["SKILL.md"]
+axicon=["SKILL.md", "GUIDE.md"]
