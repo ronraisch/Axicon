@@ -2,7 +2,7 @@
 # Run from a model project with a clean output directory.
 set -eu
 : "${AXICON_IMAGE:?Set AXICON_IMAGE to a versioned OCI reference}"
-axicon validate
+axicon validate --request request*.json --strict-fetch --report fetch.json
 axicon optimize tune.npz holdout.npz
 axicon --config release/axicon.yaml benchmark > pipeline.json
 axicon --config release/axicon.yaml package "$@"
