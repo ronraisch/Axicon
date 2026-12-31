@@ -42,6 +42,11 @@ class Config(Strict):
     batch: PositiveInt = 1
     wait_ms: NonNegativeInt = 3
     capacity: PositiveInt = 8
+    raster_workers: PositiveInt = 4
+    decode_cache_mb: NonNegativeInt = 16
+    cpu_threads: NonNegativeInt = 0
+    precision: Literal["fp32", "fp16", "bf16"] = "fp32"
+    gpu: Literal["auto", "V100", "L4", "H100", "A100"] = "auto"
     amqp: tuple[str, str] | None = None
     timeout: PositiveInt = 30
     resources: dict[str, str] = {"cpu": "1", "memory": "1Gi"}
