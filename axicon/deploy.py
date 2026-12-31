@@ -178,6 +178,44 @@ def resources(c, image, secret=None, pvc=None, monitor=True):
                 gridPos=dict(w=12, h=8, x=i % 2 * 12, y=i // 2 * 8),
             )
         )
+    extra = []
+    if c.video:
+        extra.append(
+            (
+                "Track retention and confidence",
+                'axicon_video_status{@,measure=~"track_retention|confidence"}',
+            )
+        )
+        extra.append(("Objects per frame", 'axicon_video_status{@,measure="objects"}'))
+    for q in ["0.50", "0.95", "0.99"] if c.video else ["0.50", "0.99"]:
+        extra.append(
+            (
+                "Stage P" + q[-2:] + " (seconds)",
+                "histogram_quantile("
+                + q
+                + ",sum by (le,stage)(rate(axicon_stage_seconds_bucket{@}[5m])))",
+            )
+        )
+    if c.device == "cuda":
+        for metric in [
+            "DCGM_FI_DEV_GPU_UTIL",
+            "DCGM_FI_DEV_FB_USED",
+            "DCGM_FI_DEV_DEC_UTIL",
+        ]:
+            extra.append(
+                (metric, metric + '{namespace="$namespace",pod=~"' + name + '-.*"}')
+            )
+    for title, expr in extra:
+        i = len(panels)
+        panels.append(
+            dict(
+                id=i + 1,
+                title=title,
+                type="timeseries",
+                targets=[dict(refId="A", expr=expr.replace("@", scope))],
+                gridPos=dict(w=12, h=8, x=i % 2 * 12, y=i // 2 * 8),
+            )
+        )
     dash = dict(
         title="Axicon / " + name,
         schemaVersion=39,
