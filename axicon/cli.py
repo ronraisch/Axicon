@@ -18,7 +18,11 @@ def main():
     choice = g.add_mutually_exclusive_group()
     choice.add_argument("topic", nargs="?", default="index")
     choice.add_argument("--schema", choices=["request", "config", "answers"])
-    commands.add_parser("install-skill")
+    commands.add_parser("install-skill").add_argument(
+        "--claude",
+        action="store_true",
+        help="Install into .claude/skills for Claude Code",
+    )
     v = commands.add_parser("validate")
     v.add_argument("--request", action="extend", nargs="+", default=[])
     v.add_argument("--strict-fetch", action="store_true")
@@ -74,7 +78,8 @@ def main():
 
         return init(a.path, a.backend, a.video)
     if a.cmd == "install-skill":
-        target = Path(".agents/skills/research-to-axicon/SKILL.md")
+        root = Path(".claude" if a.claude else ".agents")
+        target = root / "skills/research-to-axicon/SKILL.md"
         target.parent.mkdir(parents=True, exist_ok=True)
         with target.open("x") as f:
             f.write(Path(__file__).with_name("SKILL.md").read_text())

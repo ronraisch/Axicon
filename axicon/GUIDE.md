@@ -72,6 +72,8 @@ Use `axicon guide --schema request` for exact input. The caller sends metadata t
 
 Install the video extra or tracking for trackers. Run `axicon init camera --video`. Inside camera set `export CAMERA_1=/absolute/path/to/clip.mp4` and run `axicon validate` then `axicon video --output results.jsonl`. Start with an offline recording. Review timestamps, decoded and inferred counts, gaps and end-of-stream behavior before live operation. The server consumes configured streams. It has no raster POST endpoint.
 
+Variable FPS works automatically. Provide timestamp in seconds per frame. Use frame.delta for elapsed time between delivered inputs, source_delta for the original interval and source_fps in the output for the rolling input rate. video.fps sets the sampling target. Never assume it is the camera rate. Check out_of_order, timestamp_gap and estimated_timestamp counts.
+
 Use `frame.rgb()` in custom preprocessing. Use StatefulVideoModel.create_state and consume for per-camera history. Check identity isolation across cameras and reconnects. Keep clock, stride, crop mapping and tracker reset semantics. `axicon optimize-video --search search.yaml` explores recording configurations. Repeat on separate holdout clips. Track drop rate, per-stream latency and labeled task quality independently.
 
 ## verify

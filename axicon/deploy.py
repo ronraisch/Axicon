@@ -114,8 +114,13 @@ def resources(c, image, secret=None, pvc=None, monitor=True):
         ),
         api,
     )
-    scope = 'axicon_component="' + name + '",namespace="$namespace"'
+    component = 'axicon_component="' + name + '",namespace="$namespace"'
+    scope = component + ',pod=~"$pod"'
     video_panels = [
+        (
+            "Source FPS from timestamps",
+            'axicon_video_status{@,measure="source_fps"}',
+        ),
         (
             "Decoded and inferred FPS",
             'sum by (stream,event)(rate(axicon_video_frames_total{@,event=~"decoded|inferred"}[1m]))',
@@ -178,7 +183,17 @@ def resources(c, image, secret=None, pvc=None, monitor=True):
                 gridPos=dict(w=12, h=8, x=i % 2 * 12, y=i // 2 * 8),
             )
         )
-    extra = []
+    extra = [
+        ("Scrape availability by pod", "min by (pod)(up{@})"),
+        (
+            "Inferred FPS by pod"
+            if c.video
+            else "Requests / second by pod and outcome",
+            'sum by (pod)(rate(axicon_video_frames_total{@,event="inferred"}[1m]))'
+            if c.video
+            else "sum by (pod,status)(rate(axicon_requests_total{@}[5m]))",
+        ),
+    ]
     if c.video:
         extra.append(
             (
@@ -203,7 +218,13 @@ def resources(c, image, secret=None, pvc=None, monitor=True):
             "DCGM_FI_DEV_DEC_UTIL",
         ]:
             extra.append(
-                (metric, metric + '{namespace="$namespace",pod=~"' + name + '-.*"}')
+                (
+                    metric,
+                    metric
+                    + '{namespace="$namespace",pod=~"'
+                    + name
+                    + '-.*",pod=~"$pod"}',
+                )
             )
     for title, expr in extra:
         i = len(panels)
@@ -228,7 +249,17 @@ def resources(c, image, secret=None, pvc=None, monitor=True):
                     type="query",
                     query='label_values(up{axicon_component="' + name + '"},namespace)',
                     refresh=1,
-                )
+                ),
+                dict(
+                    name="pod",
+                    type="query",
+                    query="label_values(up{" + component + "},pod)",
+                    refresh=2,
+                    includeAll=True,
+                    allValue=".*",
+                    multi=True,
+                    current=dict(text="All", value="$__all"),
+                ),
             ]
         ),
     )

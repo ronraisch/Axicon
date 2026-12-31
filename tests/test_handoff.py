@@ -96,44 +96,16 @@ def test_failed_comparison(tmp_path):
     ]
 
 
-def test_log_reader():
+def test_replicas_use_platform_metrics():
     catalog = read(ROOT / "organization/catalog.yaml")
-    a = read(ROOT / "organization/answers.yaml")
-
-    def pod():
-        plan = resolve(cfg(), catalog, a)["integration"]
-        return manifests(plan, "example.invalid/sam:local")[0]["spec"]["template"][
-            "spec"
-        ]
-
-    assert "serviceAccountName" not in pod()
-    catalog["targets"]["central"]["integration"]["history"] = {
-        "gateway": "https://logging-loki-gateway-http.openshift-logging.svc:8080/api/logs/v1/application",
-        "reader": "team-log-reader",
-        "caConfigMap": "service-ca",
-    }
-    spec = pod()
-    assert spec["serviceAccountName"] == "team-log-reader"
-    assert not spec["automountServiceAccountToken"]
-    assert (
-        spec["volumes"][-1]["projected"]["sources"][0]["serviceAccountToken"][
-            "expirationSeconds"
-        ]
-        == 3600
+    answers = read(ROOT / "organization/answers.yaml")
+    plan = resolve(cfg(), catalog, answers)["integration"]
+    docs = manifests({**plan, "replicas": 3}, "example.invalid/sam:local")
+    assert docs[0]["spec"]["replicas"] == 3
+    assert {"ServiceMonitor", "PrometheusRule"} <= {d["kind"] for d in docs}
+    assert sum(d["kind"] == "Service" for d in docs) == 1
+    pod = docs[0]["spec"]["template"]["spec"]
+    assert not pod["automountServiceAccountToken"]
+    assert all(
+        k not in json.dumps(pod) for k in ("AXICON_LIVE_", "AXICON_LOKI_", "8443")
     )
-    assert "AXICON_LOKI_URL" in {x["name"] for x in spec["containers"][0]["env"]}
-    env = {v["name"]: v.get("value") for v in spec["containers"][0]["env"]}
-    plan = resolve(cfg(), catalog, a)["integration"]
-    resources = manifests(plan, "example.invalid/sam:local")
-    peer = next(
-        d
-        for d in resources
-        if d["kind"] == "Service" and d["spec"].get("clusterIP") == "None"
-    )
-    assert (
-        env["AXICON_LIVE_DNS"]
-        == peer["metadata"]["name"] + "." + plan["namespace"] + ".svc"
-    )
-    assert peer["spec"]["ports"][0]["port"] == 8443
-    assert peer["spec"]["selector"] == resources[0]["spec"]["selector"]["matchLabels"]
-    assert any(v["name"] == "peer-tls" for v in spec["volumes"])

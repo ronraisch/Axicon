@@ -134,11 +134,11 @@ def video_app(c):
         return """<!doctype html><meta charset=utf-8><title>Axicon live</title>
 <style>body{font:16px system-ui;background:#0b2131;color:#dbf4fa;margin:5%}strong{color:#77e8c4}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:14px;border-bottom:1px solid #34536a}</style>
 <h1>Axicon · Video</h1><strong id="headline">Connecting…</strong>
-<table><thead><tr><th>Camera<th>Decoded<th>Inferred<th>P95 ms<th>Late<th>Reconnects<th>Health</thead><tbody id="rows"></tbody></table>
+<table><thead><tr><th>Camera<th>Source FPS<th>Decoded<th>Inferred<th>P95 ms<th>Late<th>Reconnects<th>Health</thead><tbody id="rows"></tbody></table>
 <script>async function refresh(){try{let {running,summary:s}=await(await fetch('/status')).json();if(!s)return;
 headline.textContent=(running?'Running':'Stopped')+' · '+s.fps.toFixed(1)+' FPS · batch '+s.mean_batch.toFixed(1);
 rows.replaceChildren();for(let [k,v] of Object.entries(s.streams)){let r=rows.insertRow(),a=v.counts;
-for(let x of [k,a.decoded||0,a.inferred||0,v.p95_ms?.toFixed(1)??'—',a.late||0,a.reconnect||0,a.failed?'failed':v.stale?'stale':running?'active':'stopped'])r.insertCell().textContent=x}
+for(let x of [k,v.source_fps?.toFixed(1)??'—',a.decoded||0,a.inferred||0,v.p95_ms?.toFixed(1)??'—',a.late||0,a.reconnect||0,a.failed?'failed':v.stale?'stale':running?'active':'stopped'])r.insertCell().textContent=x}
 }catch{headline.textContent='Connection lost'}} refresh();setInterval(refresh,1500)</script>"""
 
     return app

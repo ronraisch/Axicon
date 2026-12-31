@@ -123,6 +123,7 @@ Start here in the service directory. Run `axicon guide {topic}` and read axicon.
 """,
         encoding="utf-8",
     )
+    (root / "CLAUDE.md").write_text("@AGENTS.md\n")
     dest = root / ".agents/skills/research-to-axicon"
     dest.mkdir(parents=True)
     (dest / "SKILL.md").write_bytes(Path(__file__).with_name("SKILL.md").read_bytes())

@@ -30,16 +30,7 @@ class Owner(Strict):
     support: str
 
 
-class History(Strict):
-    gateway: str = Field(
-        pattern=r"^https://[a-z0-9.-]+(:[0-9]{1,5})?/api/logs/v1/application/?$"
-    )
-    reader: str = Field(pattern=DNS)
-    caConfigMap: str = Field(pattern=DNS)
-
-
 class Target(Strict):
-    history: History | None = None
     context: str = Field(pattern=r"^[a-zA-Z0-9_.:@/-]+$")
     namespace: str = Field(pattern=DNS)
     dashboardSecret: str = Field(pattern=DNS)
@@ -193,7 +184,6 @@ def resolve(config, catalog, answers):
         )
         plans[stage] = dict(
             stage=stage,
-            history=t.history.model_dump() if t.history else None,
             context=t.context,
             namespace=t.namespace,
             bindings=bindings,
@@ -249,108 +239,6 @@ def manifests(plan, image):
                     "secretKeyRef": {"name": name, "key": key, "optional": optional}
                 },
             }
-        )
-    if plan["replicas"] > 1 or plan.get("history"):
-        peer = c.name + "-live"
-        ns = plan["namespace"]
-        ca = peer + "-ca"
-        secret = peer + "-tls"
-        docs.extend(
-            [
-                dict(
-                    apiVersion="v1",
-                    kind="Service",
-                    metadata=dict(
-                        name=peer,
-                        namespace=ns,
-                        annotations={
-                            "service.beta.openshift.io/serving-cert-secret-name": secret
-                        },
-                    ),
-                    spec=dict(
-                        clusterIP="None",
-                        publishNotReadyAddresses=True,
-                        selector=dep["selector"]["matchLabels"],
-                        ports=[dict(name="https", port=8443, targetPort=8443)],
-                    ),
-                ),
-                dict(
-                    apiVersion="v1",
-                    kind="ConfigMap",
-                    metadata=dict(
-                        name=ca,
-                        namespace=ns,
-                        annotations={
-                            "service.beta.openshift.io/inject-cabundle": "true"
-                        },
-                    ),
-                ),
-            ]
-        )
-        pod["volumes"].append(
-            dict(
-                name="peer-tls",
-                projected=dict(
-                    sources=[
-                        dict(secret=dict(name=secret)),
-                        dict(
-                            configMap=dict(
-                                name=ca,
-                                items=[dict(key="service-ca.crt", path="ca.crt")],
-                            )
-                        ),
-                    ]
-                ),
-            )
-        )
-        container["ports"].append(dict(name="peer-https", containerPort=8443))
-        container["volumeMounts"].append(
-            dict(name="peer-tls", mountPath="/var/run/axicon-live", readOnly=True)
-        )
-        for k, v in dict(
-            DNS=f"{peer}.{ns}.svc",
-            CERT="/var/run/axicon-live",
-            CA="/var/run/axicon-live/ca.crt",
-            EXPECTED=str(plan["replicas"]),
-        ).items():
-            container["env"].append(dict(name="AXICON_LIVE_" + k, value=v))
-    if history := plan.get("history"):
-        h = History.model_validate(history)
-        pod["serviceAccountName"] = h.reader
-        pod["volumes"].append(
-            dict(
-                name="log-reader",
-                projected=dict(
-                    sources=[
-                        dict(
-                            serviceAccountToken=dict(
-                                expirationSeconds=3600, path="token"
-                            )
-                        ),
-                        dict(
-                            configMap=dict(
-                                name=h.caConfigMap,
-                                items=[dict(key="service-ca.crt", path="ca.crt")],
-                            )
-                        ),
-                    ]
-                ),
-            )
-        )
-        directory = "/var/run/axicon-logs"
-        container["volumeMounts"].append(
-            dict(name="log-reader", mountPath=directory, readOnly=True)
-        )
-        container["env"].extend(
-            [
-                dict(
-                    name="AXICON_NAMESPACE",
-                    valueFrom=dict(fieldRef=dict(fieldPath="metadata.namespace")),
-                ),
-                dict(name="AXICON_LOKI_URL", value=h.gateway),
-                dict(name="AXICON_LOKI_TOKEN", value=directory + "/token"),
-                dict(name="AXICON_LOKI_CA", value=directory + "/ca.crt"),
-            ]
         )
     if plan["dashboard"] == "enabled":
         docs.append(
@@ -586,10 +474,11 @@ CI needs Git LFS, an Axicon runner with the matching SDK, Podman, a trusted regi
 
 1. Read answers.yaml, catalog.yaml and integrations/<stage>.json. Confirm the environment, namespace, owner, image and contract version. The research baseline is mounted outside this repository. Never print secrets or change production to debug.
 2. Trace metadata through RabbitMQ or FastAPI into the Image streamer ({plans["integration"]["source"]}), pixel preprocessing, {c.native.task if c.native else c.engine} inference, postprocessing and output. Locate the actual factory in component/axicon.yaml and the library lock in requirements.txt. Modify the source adapter or the reviewed dependency, never a compiled binary by hand.
-3. Start at /dashboard. Check /ready, /live and /metrics on the internal Service. For a missing request inspect broker bindings and queue backlog. For 422 compare schema, prompt, size and revision. For 429 inspect capacity. For 502/504 check source access, latency, crop limits and upstream status before changing timeouts. For 503 inspect startup logs, weights, device compatibility and memory.
+3. Use Grafana for pod comparisons and historical metrics. Start at /dashboard for recent requests on one worker. Check /ready, /live and /metrics on the internal Service. For a missing request inspect broker bindings and queue backlog. For 422 compare schema, prompt, size and revision. For 429 inspect capacity. For 502/504 check source access, latency, crop limits and upstream status before changing timeouts. For 503 inspect startup logs, weights, device compatibility and memory.
 4. Reproduce with the frozen suite using axicon certify from component/. Compare per-stage reports against research. Do not replace gold to turn a failure green. Run axicon validate for recorded inputs, then compare the packaged candidate in integration. Review output coordinates and latency before promoting the same commit. Never push fixtures, access tokens or raw credentials.
 5. Check rollout history before intervention. An unhealthy rollout triggers oc rollout undo. Verify readiness and confirm the image after rollback. A first release may have no prior revision. Pause traffic and escalate to {plans["integration"]["support"]} when the previous revision is unavailable. Restore configuration separately if needed.
 """)
+    (d / "CLAUDE.md").write_text("@AGENTS.md\n")
     (d / ".gitignore").write_text("reports/\nmanifests/\n.env*\n__pycache__/\n*.npz\n")
     (d / ".gitattributes").write_text(
         "".join(

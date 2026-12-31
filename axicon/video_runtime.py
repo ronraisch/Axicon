@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import math
 import time
 from collections import Counter, deque
 from concurrent.futures import ThreadPoolExecutor
@@ -12,7 +13,6 @@ from prometheus_client import CollectorRegistry, Gauge, Histogram
 from prometheus_client import Counter as PCounter
 from tenacity import wait_random_exponential
 
-from .history import emit as log_event
 from . import load
 from .engine import Engine
 from .observe import span
@@ -72,12 +72,8 @@ class Runner:
         self.rows = 0
         self.started = None
         self.finished = None
+        self.source_fps = dict.fromkeys(self.counts)
         self.realtime = {k: None for k in self.counts}
-
-    def record_event(self, event):
-        if window := getattr(self, "live_window", None):
-            window.add(event)
-        log_event(self.c, event)
 
     def count(self, key, event, n=1):
         self.counts[key][event] += n
@@ -108,6 +104,10 @@ class Runner:
             while True:
                 it = frames(self.c, key, epoch)
                 previous = None
+                # Source time, independent of decoder throughput and inference skips.
+                stamps = deque(maxlen=1024)
+                self.source_fps[key] = None
+                self.mark(key, "source_fps", 0)
                 prev_stamp = None
                 next_due = None
                 sampled = None
@@ -121,6 +121,9 @@ class Runner:
                             if not seen:
                                 raise ValueError("no decoded frames")
                             return
+                        if not math.isfinite(f.timestamp):
+                            self.count(key, "invalid_timestamp")
+                            continue
                         if v.mode == "paced":
                             if origin is None:
                                 origin = time.monotonic() - f.timestamp
@@ -130,13 +133,31 @@ class Runner:
                         f.received = self.updated[key] = time.monotonic()
                         self.mark(key, "last_frame_unix", time.time())
                         self.count(key, "decoded")
-                        self.mark(key, "source_fps", f.fps)
                         self.mark(key, "active", 1)
                         seen += 1
                         if prev_stamp is not None and f.timestamp <= prev_stamp:
                             self.count(key, "out_of_order")
                         else:
+                            if f.estimated_timestamp:
+                                self.count(key, "estimated_timestamp")
+                            if prev_stamp is not None:
+                                f.source_delta = f.timestamp - prev_stamp
+                                if f.source_delta > v.reset_seconds:
+                                    stamps.clear()
+                                    previous = sampled = next_due = None
+                                    self.count(key, "timestamp_gap")
                             prev_stamp = f.timestamp
+                            stamps.append(f.timestamp)
+                            while (
+                                len(stamps) > 2 and stamps[0] < f.timestamp - 1 - 1e-8
+                            ):
+                                stamps.popleft()
+                            if len(stamps) > 1:
+                                f.fps = (len(stamps) - 1) / (f.timestamp - stamps[0])
+                                self.source_fps[key] = f.fps
+                            else:
+                                self.source_fps[key] = None
+                            self.mark(key, "source_fps", self.source_fps[key] or 0)
                             grey = features(f, previous)
                             self.mark(key, "blur", f.blur)
                             self.mark(key, "brightness", f.brightness)
@@ -201,17 +222,6 @@ class Runner:
                         raise
                     if epoch >= v.reconnects:
                         self.count(key, "failed")
-                        self.record_event(
-                            dict(
-                                id=f"{key}/{epoch}/disconnect",
-                                time=int(time.time() * 1000),
-                                failed="Video streamer",
-                                ms=None,
-                                transport="video",
-                                code=503,
-                                spans={},
-                            ),
-                        )
                         return
                     epoch += 1
                     self.count(key, "reconnect")
@@ -331,17 +341,6 @@ class Runner:
                 self.latency.labels(k).observe(delay)
                 self.times[k].append(delay * 1000)
                 self.count(k, "inferred")
-                self.record_event(
-                    dict(
-                        id=f"{k}/{f.epoch}/{f.index}",
-                        time=int(time.time() * 1000),
-                        failed=None,
-                        ms=round(delay * 1000, 3),
-                        transport="video",
-                        code=200,
-                        spans={},
-                    ),
-                )
                 if fast:
                     self.count(k, "fast")
                 if delay * 1000 > self.v.latency_ms:
@@ -359,10 +358,19 @@ class Runner:
                         )
                     except (ValueError, TypeError):
                         pass
-                if self.realtime[k] is None:
-                    self.realtime[k] = (f.timestamp, time.monotonic())
+                base = self.realtime[k]
+                if (
+                    base is None
+                    or base[0] != f.epoch
+                    or (
+                        f.source_delta is not None
+                        and f.source_delta > self.v.reset_seconds
+                    )
+                ):
+                    self.realtime[k] = (f.epoch, f.timestamp, time.monotonic())
+                    self.mark(k, "realtime_factor", 0)
                 else:
-                    first, wall = self.realtime[k]
+                    _, first, wall = base
                     self.mark(
                         k,
                         "realtime_factor",
@@ -377,6 +385,12 @@ class Runner:
                         "pts": f.pts,
                         "time_base": f.time_base,
                         "delta": f.delta,
+                        "source_delta": f.source_delta,
+                        "source_fps": f.fps
+                        if f.source_delta is not None
+                        and f.source_delta <= self.v.reset_seconds
+                        else None,
+                        "estimated_timestamp": f.estimated_timestamp,
                         "skipped": f.skipped,
                         "origin": f.origin,
                         "original_size": f.original_size,
@@ -452,6 +466,7 @@ class Runner:
             "streams": {
                 k: {
                     "counts": dict(self.counts[k]),
+                    "source_fps": self.source_fps[k],
                     "p95_ms": float(np.percentile(tuple(t), 95)) if t else None,
                     "stale": time.monotonic() - self.updated.get(k, self.started)
                     > self.v.stale_seconds,

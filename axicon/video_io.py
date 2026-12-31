@@ -29,6 +29,9 @@ class Frame:
     origin: tuple = (0, 0)
     original_size: tuple = (0, 0)
 
+    source_delta: float | None = None
+    estimated_timestamp: bool = False
+
     @property
     def valid(self):
         return np.ones(self.pixels.shape[-2:], bool)
@@ -159,6 +162,7 @@ def decode(c, key, epoch, backend):
                 epoch,
                 origin=(a, b),
                 original_size=(f.height, f.width),
+                estimated_timestamp=f.pts is None,
             )
 
 

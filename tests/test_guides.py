@@ -75,6 +75,7 @@ def test_walkthrough(tmp_path):
 
     run("init", "demo")
     tmp_path = tmp_path / "demo"
+    assert (tmp_path / "CLAUDE.md").read_text().strip() == "@AGENTS.md"
     assert "axicon guide model" in (tmp_path / "AGENTS.md").read_text()
     assert "Warmup OK" in run("validate")
     sample = json.loads(run("benchmark", "-n", "8"))["sample"]
@@ -120,3 +121,16 @@ def test_launch_example(tmp_path, monkeypatch):
                 sum(a <= x and c <= y and e >= r and f >= b for a, c, e, f in boxes)
                 == 1
             )
+
+
+def test_claude_install(tmp_path, monkeypatch):
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "argv", ["axicon", "install-skill", "--claude"])
+    main()
+    target = tmp_path / ".claude/skills/research-to-axicon/SKILL.md"
+    assert target.read_bytes() == (ROOT / "axicon/SKILL.md").read_bytes()
+    target.write_text("local changes")
+    with pytest.raises(FileExistsError):
+        main()
+    assert target.read_text() == "local changes"

@@ -97,7 +97,7 @@ flowchart LR
 
 ### Give this task to an agent
 
-In the research checkout, with Axicon installed, run `axicon install-skill` once. The SDK checkout already includes the workflow. Then give your agent a concrete goal.
+In the research checkout, run `axicon install-skill --claude` for Claude Code or `axicon install-skill` for agents using .agents/skills. In Claude Code invoke `/research-to-axicon` with the folder and goal. The SDK and generated services use CLAUDE.md to load the same AGENTS.md instructions. The SDK checkout already includes the workflow. Then give your agent a concrete goal.
 
 > Inspect this directory without executing the notebook. Find the inference path used for the published results. Preserve the original code. Show me only unresolved choices, then build a separate service and compare it against independent examples. Report mismatches and p95 before proposing deployment.
 

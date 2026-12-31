@@ -13,7 +13,7 @@ PAGE = """<!doctype html>
 <title>Axicon / Service monitor</title>
 <style>
 *{box-sizing:border-box}
-:root{--ink:#192230;--sub:#586575;--rule:#d9dfe6;--blue:#087871;--bg:#fff}
+:root{--ink:#192230;--sub:#586575;--rule:#d9dfe6;--blue:#006962;--bg:#fff}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 Arial,sans-serif;font-variant-numeric:tabular-nums}
 main,.nav{width:min(1152px,92%);margin:auto}
 header{border-bottom:1px solid var(--rule)}
@@ -21,7 +21,7 @@ header{border-bottom:1px solid var(--rule)}
 .nav{min-height:54px}.tools{gap:18px}.brand{font-weight:bold;font-size:17px;letter-spacing:-.6px}
 svg{vertical-align:-3px;margin-right:6px}
 small,footer,.muted,summary{font-size:13px;color:var(--sub)}
-button{background:white;border:1px solid #bfc8d4;border-radius:4px;padding:5px 11px;font:inherit;font-size:13px;color:inherit;cursor:pointer}
+button{background:white;border:1px solid #bfc8d4;border-radius:2px;padding:5px 11px;font:inherit;font-size:13px;color:inherit;cursor:pointer}
 button:hover{background:#f2f5fa}
 .title{padding:25px 0 20px;flex-wrap:wrap}
 h1,h2{margin:0;line-height:1.2}
@@ -40,12 +40,12 @@ section>.flex{margin-bottom:15px}
 #chart{display:block;width:100%;height:216px;cursor:crosshair}
 .line{display:grid;grid-template-columns:145px minmax(30px,1fr) 86px;align-items:center;gap:10px;min-height:35px}
 .line bdi{text-align:right;font:13px ui-monospace,monospace;overflow-wrap:anywhere}
-.track{background:#eef1f5;height:8px}.track div{height:100%;background:#91a7c2}.peak div{background:var(--blue)}
+.track{background:#eef1f5;height:8px}.track div{height:100%;background:#a5bbb4}.peak div{background:var(--blue)}
 #links .line{grid-template-columns:1fr 1.3fr;border-bottom:1px solid #edf0f3;min-height:33px}
 #links .line:last-child{border:0}
 #bars{min-height:171px}#bars .line:last-child{margin-bottom:8px}
 #dist .line{min-height:30px;grid-template-columns:124px 1fr 58px}
-#dist .track{height:13px;background:transparent}#dist .track div{background:#577cb7}
+#dist .track{height:13px;background:transparent}#dist .track div{background:#33766c}
 #dist .line:hover,.line:hover{background:#f6f8fb}
 details{padding:16px 0;border-bottom:1px solid var(--rule)}summary{cursor:pointer;color:var(--ink)}
 footer{padding:16px 0 26px;flex-wrap:wrap}
@@ -58,37 +58,37 @@ article{padding-left:12px}article:nth-child(4){border:0;padding:0}strong{font-si
 #bars{min-height:0}#chart{height:180px}#stats small{font-size:12px}
 section{padding:19px 0}.title{gap:10px}#dist .line{grid-template-columns:104px 1fr 43px}
 }
-:root{--ink:#152238;--blue:#006d69;--sub:#596980;--rule:#dce3ec}
-body{background:white;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
-header{background:#122433;color:white;border:0}.nav{min-height:52px}.nav small{color:#cbd6e6}.brand:after{content:"Live pod";font-size:13px;font-weight:400;color:#cbd6e6;letter-spacing:0;border-left:1px solid #536379;padding-left:16px;margin-left:16px}
-#pause{background:transparent;border-color:#65768b;color:white}#pause:hover{background:#293b52}
+:root{--ink:#162522;--blue:#006962;--sub:#52635e;--rule:#d4ddd9}
+body{background:#fff;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
+header{background:#112422;color:white;border:0}.nav{min-height:52px}.nav small{color:#bdd3ce}.brand:after{content:"Operations";font-size:13px;font-weight:400;color:#bdd3ce;letter-spacing:0;border-left:1px solid #536379;padding-left:16px;margin-left:16px}
+#replay{color:var(--ink)}#pause{background:transparent;border-color:#65768b;color:white}#pause:hover{background:#293b52}
 .title{padding:23px 0 18px}h1{font-size:27px;letter-spacing:-.75px}
 #summary{display:flex;align-items:center;gap:16px;padding:13px 18px;border-left:4px solid var(--accent);background:var(--wash);margin-bottom:16px}
 #health{font-size:16px;color:var(--accent)}#health:before{background:currentColor}#reason{flex:1}#go{font-weight:600;background:none;color:var(--accent);border:0}
-#workspace{background:white;border:1px solid var(--rule);border-radius:2px;overflow:hidden}
+#workspace{background:white;border:1px solid var(--rule);border-radius:0;overflow:hidden}
 #stats{border-top:0;padding:0;grid-template-columns:repeat(4,1fr)}
 #stats button{background:none;text-align:left;border:0;border-radius:0;padding:17px 22px;border-right:1px solid var(--rule);min-width:0}
 #stats button:last-child{border:0}#stats button strong.bad{color:#b33221!important}#stats button:hover,.pick:hover{background:#f3f7fd}
-#stats button[aria-pressed=true]{box-shadow:inset 0 -3px var(--blue);background:#edf7f6}
+#stats button[aria-pressed=true]{box-shadow:inset 0 -3px var(--blue);background:#eaf5f1}
 #stats button[aria-pressed=true] strong{color:var(--blue)}
-strong{font-size:29px;font-weight:600;letter-spacing:-1px;margin:4px 0}#stats small{display:block}
+strong{font-size:32px;font-weight:500;letter-spacing:-1px;margin:4px 0}#stats small{display:block}
 .grid{gap:0;grid-template-columns:1.35fr 1fr}section{padding:21px 23px;border-bottom:0}
 .grid>section+section{border-left:1px solid var(--rule)}
-#bars .line{grid-template-columns:132px 1fr 82px}.track{height:7px}
+#bars .line{grid-template-columns:132px 1fr 82px}.track{height:10px}
 #queue{font-size:12px}#chart{height:194px}h2{font-size:16px}
 nav{display:flex;gap:20px;border-bottom:1px solid #ccd5e2;margin-top:14px}
 nav button{background:none;border:0;border-radius:0;padding:12px 2px;font-weight:600;color:var(--sub);font-size:14px}
 nav button[aria-selected=true]{box-shadow:inset 0 -2px var(--blue);color:var(--blue)}
 [hidden]{display:none!important}
-.panel{margin-top:15px;background:white;border:1px solid var(--rule);border-radius:2px;overflow:hidden}
+.panel{margin-top:15px;background:white;border:1px solid var(--rule);border-radius:0;overflow:hidden}
 #filterbar{padding:12px 18px;border-bottom:1px solid var(--rule);flex-wrap:wrap}
-input,select{background:white;color:inherit;font:inherit;font-size:13px;padding:7px 9px;border:1px solid #becbdc;border-radius:4px;min-width:0}
+input,select{background:white;color:inherit;font:inherit;font-size:13px;padding:7px 9px;border:1px solid #becbdc;border-radius:2px;min-width:0}
 #records{display:grid;grid-template-columns:1.65fr 1fr}
-#list{max-height:327px;overflow:auto}#trace{background:#fafbfd;border-left:1px solid var(--rule);padding:16px 20px;min-width:0;overflow-wrap:anywhere}
+#list{max-height:327px;overflow:auto}#trace{background:#f6f9f8;border-left:1px solid var(--rule);padding:16px 20px;min-width:0;overflow-wrap:anywhere}
 #trace p{font-size:13px;color:var(--sub)}#trace .line{min-height:28px;font-size:13px}
 .pick{font:13px ui-monospace,monospace;display:grid;width:100%;grid-template-columns:80px 1fr 78px 78px 94px;gap:8px;padding:11px 17px;text-align:left;border:0;border-radius:0;border-bottom:1px solid #e8edf4}
 .pick span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pick span:last-child{text-align:right}
-.pick.active{background:#e8f5f2;box-shadow:inset 3px 0 var(--blue)}.ok{color:#087553}
+.pick.active{background:#eaf5f1;box-shadow:inset 3px 0 var(--blue)}.ok{color:#087553}
 .head{position:sticky;top:0;background:#f7f9fc;font:600 12px Arial;color:var(--sub)}
 #filterbar .tools{gap:7px}#scope{font-size:12px}#help{margin-top:6px}
 #trace h2{font-size:15px}#trace .line{grid-template-columns:125px 1fr 77px}
@@ -102,9 +102,25 @@ section{padding:16px}.title{padding:17px 0}#summary{flex-wrap:wrap;gap:7px;paddi
 .pick span:nth-child(3){display:none}.brand:after{display:none}nav{gap:14px}nav button{font-size:13px}
 #bars .line,#trace .line{grid-template-columns:118px 1fr 76px}
 }
-@media(max-width:460px){.nav small{display:none}.tools{gap:8px}.nav .tools{margin-left:auto}}
+main,.nav{width:min(1360px,94%)}
+.brand svg{color:#8ce4bb}
+#stats small:first-child,.head{font:600 11px/1.4 Arial,sans-serif;text-transform:uppercase;letter-spacing:1px}
+#stats strong{font-family:ui-monospace,"Liberation Mono",monospace;letter-spacing:-1.6px}
+#stats button[aria-pressed=true]{box-shadow:inset 0 3px var(--blue)}
+#health{display:flex;align-items:center}#health:before{border-radius:1px}
+#bars .peak{font-weight:bold}
+#workspace,.panel{border-inline:0}
+#workspace{border-top:2px solid var(--ink)}
+#summary{padding:10px 14px}
+#go{background:white}
+#trace{border-top:2px solid var(--ink)}
+#trace h2{font-family:ui-monospace,monospace}
+#filterbar,.pick{padding-inline:12px}
+nav{gap:24px}
+#chart{height:185px}
+@media(min-width:901px){.grid{grid-template-columns:1.6fr 1fr}.grid section:first-child{padding-left:0}.grid section:last-child{padding-right:0}#stats button{padding-block:13px}.title{padding:18px 0 14px}h1{font-size:30px}#stats strong{font-size:34px}#bars .line{min-height:32px}}
 </style></head><body>
-<header><div class="nav"><div class="brand"><svg width="24" height="18" viewBox="0 0 24 18" aria-hidden="true"><path d="M0 17L9 1H13L4 17ZM7 17L16 1H20L11 17ZM14 17L19 8L21 12L18 17Z" fill="#77e0cb"/></svg>Axicon</div>
+<header><div class="nav"><div class="brand"><svg width="24" height="18" viewBox="0 0 24 18" aria-hidden="true"><path d="M0 17L9 1H13L4 17ZM7 17L16 1H20L11 17ZM14 17L19 8L21 12L18 17Z" fill="currentColor"/></svg>Axicon</div>
 <div class="tools"><small id="clock">Connecting</small><button id="pause">Pause</button></div></div></header>
 <main>
 <div class="flex title"><div><h1 id="name">Service monitor</h1><div id="context" class="muted"></div></div><small id="scope"></small></div>
@@ -113,7 +129,7 @@ section{padding:16px}.title{padding:17px 0}#summary{flex-wrap:wrap;gap:7px;paddi
 <div class="grid">
 <section><div class="flex"><h2 id="metric">Throughput</h2><small id="unit"></small></div>
 <canvas id="chart" role="img" aria-label="Metric history"></canvas></section>
-<section><div class="flex"><h2>Processing time</h2><small>Mean since startup</small></div>
+<section><div class="flex"><h2>Time by stage</h2><small>Mean since startup</small></div>
 <div id="bars"></div><small id="queue"></small></section>
 </div></div>
 <nav aria-label="Investigate"><button id="activity" aria-selected="true">Requests</button><button id="latency">Latency distribution</button><button id="details">Service details</button></nav>
@@ -140,13 +156,13 @@ function plot(){
  if(points.length<2){c.fillStyle='#586575';c.textAlign='center';c.fillText('Waiting for samples',w/2+12,h/2);return}
  if(key==='p95'&&latest.diagnosis.target){
  const ty=y(latest.diagnosis.target);c.strokeStyle='#b06618';c.setLineDash([4,4]);c.beginPath();c.moveTo(37,ty);c.lineTo(w-11,ty);c.stroke();c.setLineDash([])}
- c.beginPath();points.forEach((p,i)=>{if(p[key]!=null){if(points[i-1]?.[key]==null)c.moveTo(x(i),y(p[key]));else c.lineTo(x(i),y(p[key]))}});c.strokeStyle='#087871';c.lineWidth=2;c.stroke();
+ c.beginPath();points.forEach((p,i)=>{if(p[key]!=null){if(points[i-1]?.[key]==null)c.moveTo(x(i),y(p[key]));else c.lineTo(x(i),y(p[key]))}});c.strokeStyle='#006962';c.lineWidth=2;c.stroke();
 
  c.fillStyle='#586575';const last=points.length-1,steps=Math.min(last,w>500?5:2);
  for(let j=0;j<=steps;j++){const i=Math.round(last*j/steps);c.textAlign=j===0?'left':j===steps?'right':'center';c.fillText(stamp(points[i].time),x(i),h-6)}
  let i=hover===null?last:Math.max(0,Math.min(last,Math.round((hover-37)*last/(w-48))));
  if(hover!==null){c.fillStyle='#596a81';c.fillRect(x(i),10,1,h-39);let left=Math.min(w-139,Math.max(0,x(i)-65));c.fillStyle='#192230';c.fillRect(left,0,139,24);c.textAlign='center';c.fillStyle='white';c.fillText(stamp(points[i].time)+'   '+(points[i][key]?.toFixed(2)??'—'),left+69,16)}
- if(points[i][key]==null)return; c.fillStyle='#087871';c.beginPath();c.arc(x(i),y(points[i][key]),3,0,2*Math.PI);c.fill()
+ if(points[i][key]==null)return; c.fillStyle='#006962';c.beginPath();c.arc(x(i),y(points[i][key]),3,0,2*Math.PI);c.fill()
 }
 el('chart').onpointermove=e=>{hover=e.offsetX;plot()};
 el('chart').onpointerleave=()=>{hover=null;plot()};
@@ -179,11 +195,11 @@ function banner(state,reason){
 function records(){
  const d=latest;if(!d)return;
  const video=d.video,filter=el('filter').value,query=el('search').value.toLowerCase();
- let rows=video?Object.entries(d.streams).map(([id,v])=>({id,ms:v.p95_ms,failed:v.stale,counts:v.counts})):d.recent.slice().reverse();
+ let rows=video?Object.entries(d.streams).map(([id,v])=>({id,ms:v.p95_ms,failed:v.stale,counts:v.counts,fps:v.source_fps})):d.recent.slice().reverse();
  rows=rows.filter(r=>r.id.toLowerCase().includes(query)&&(filter==='All'||(filter==='Over target'?!r.failed&&r.ms>d.diagnosis.target:r.failed)));
  if(filter==='Over target')rows.sort((a,b)=>b.ms-a.ms);
  const list=el('list'),trace=el('trace'),offset=list.scrollTop;
- const id=r=>JSON.stringify([r.id,r.time,r.transport,r.ms]);
+ const id=r=>video?r.id:JSON.stringify([r.id,r.time,r.transport,r.ms]);
  const focused=document.activeElement?.dataset.record;
  let current=rows.find(r=>id(r)===selected)||rows[0];
  el('showing').textContent=video?rows.length+' streams':rows.length+' of '+d.recent.length+' recent requests';
@@ -200,7 +216,7 @@ function records(){
  list.scrollTop=offset;
  if(!current){add(trace,'small',rows.length?'Select a row':'No matching records');return}
  const r=current;add(trace,'h2',r.id);
- if(video){add(trace,'p',r.failed?'No recent frames. Check the source connection.':'Stream is receiving frames.');for(const [k,v] of Object.entries(r.counts))line('trace',k,v);return}
+ if(video){add(trace,'p','Source rate · '+(r.fps==null?'Waiting for timestamps':r.fps.toFixed(2)+' FPS'));add(trace,'p',r.failed?'No recent frames. Check the source connection.':'Stream is receiving frames.');for(const [k,v] of Object.entries(r.counts))line('trace',k,v);return}
  add(trace,'p',stamp(r.time)+' · '+r.transport+' · '+ms(r.ms));
  if(r.failed){
   add(trace,'b',r.failed+' failed ('+r.code+')').className='bad';
@@ -323,7 +339,7 @@ def mount(app, c, worker):
     auth = HTTPBasic(auto_error=False)
 
     def check(credentials=Depends(auth)):
-        if not os.getenv("AXICON_STAGE") and not os.getenv("AXICON_LIVE_DNS"):
+        if not os.getenv("AXICON_STAGE"):
             return
         user = os.getenv("AXICON_DASH_USER", "")
         password = os.getenv("AXICON_DASH_PASSWORD", "")
@@ -336,17 +352,6 @@ def mount(app, c, worker):
         ):
             raise HTTPException(401, headers={"WWW-Authenticate": "Basic"})
 
-    fleet_enabled = bool(os.getenv("AXICON_LIVE_DNS"))
-    if fleet_enabled:
-        from .live import mount as mount_live
-
-        mount_live(app, c, worker, check)
-
-    if os.getenv("AXICON_LOKI_URL"):
-        from .history import routes
-
-        routes(app, c, check)
-
     @app.get(
         "/dashboard",
         response_class=HTMLResponse,
@@ -354,34 +359,10 @@ def mount(app, c, worker):
         include_in_schema=False,
     )
     def page():
-        if fleet_enabled:
-            from .history_ui import fleet_page
-
-            return fleet_page(True)
-        return instance()
-
-    @app.get(
-        "/dashboard/instance",
-        response_class=HTMLResponse,
-        dependencies=[Depends(check)],
-        include_in_schema=False,
-    )
-    def instance():
-        html = PAGE
-        if fleet_enabled:
-            html = html.replace(
-                '<small id="clock">',
-                '<a href="/dashboard" style="color:white">Fleet</a><small id="clock">',
-            )
-        if os.getenv("AXICON_LOKI_URL"):
-            html = html.replace(
-                '<small id="clock">',
-                '<a href="/dashboard/history" style="color:#91e6d8;white-space:nowrap">Fleet history</a><small id="clock">',
-            )
         if os.getenv("AXICON_STAGE"):
             # OpenShift exposes only the dashboard route.
-            return html.replace('<a href="/metrics">Prometheus metrics</a>', "")
-        return html
+            return PAGE.replace('<a href="/metrics">Prometheus metrics</a>', "")
+        return PAGE
 
     @app.get(
         "/dashboard/status", dependencies=[Depends(check)], include_in_schema=False

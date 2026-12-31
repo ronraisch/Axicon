@@ -282,3 +282,75 @@ def test_report_escapes_plugin_errors(tmp_path):
     report(tmp_path, [{"rejected": "<script>alert(1)</script>"}])
     doc = (tmp_path / "report.html").read_text()
     assert "<script>" not in doc and "&lt;script&gt;" in doc
+
+
+def test_variable_rate_source(cfg, tmp_path):
+    from fractions import Fraction
+
+    path = tmp_path / "variable.mp4"
+    stamps = [0]
+    for step, count in [(40, 25), (200, 5), (20, 50)]:
+        for _ in range(count):
+            stamps.append(stamps[-1] + step)
+    with av.open(str(path), "w") as dst:
+        stream = dst.add_stream("mpeg4", rate=25)
+        stream.width, stream.height = 64, 48
+        stream.time_base = stream.codec_context.time_base = Fraction(1, 1000)
+        for i, stamp in enumerate(stamps):
+            frame = av.VideoFrame.from_ndarray(
+                np.full((48, 64, 3), i, np.uint8), format="rgb24"
+            )
+            frame.pts, frame.time_base = stamp, Fraction(1, 1000)
+            for packet in stream.encode(frame):
+                dst.mux(packet)
+        for packet in stream.encode():
+            dst.mux(packet)
+    cfg.video.streams["a"].uri = str(path)
+    rows, stats = run(cfg)
+    seq = [r for r in rows if r["stream"] == "a"]
+    assert [r["timestamp"] for r in seq] == pytest.approx(np.array(stamps) / 1000)
+    assert [seq[i]["source_fps"] for i in (25, 30, 80)] == pytest.approx([25, 5, 50])
+    assert stats["streams"]["b"]["source_fps"] == pytest.approx(10)
+    assert [r["delta"] for r in seq[1:]] == pytest.approx(np.diff(stamps) / 1000)
+    assert not any(r["estimated_timestamp"] for r in seq)
+    cfg.video.policy = "fixed_fps"
+    cfg.video.fps = 10
+    sampled, _ = run(cfg)
+    a = [r for r in sampled if r["stream"] == "a"]
+    assert len(a) == 26
+    assert a[-1]["delta"] == pytest.approx(0.1)
+    assert a[-1]["source_delta"] == pytest.approx(0.02)
+    assert a[-1]["source_fps"] == pytest.approx(50)
+
+
+def test_live_variable_rate_and_gap(cfg, monkeypatch):
+    import sys
+    from axicon.video_io import Frame
+
+    def irregular(c, key, epoch):
+        for i, stamp in enumerate([0, 0.04, 0.04, 0.03, 0.24, 15, 15.02]):
+            yield Frame(
+                key,
+                i,
+                stamp,
+                np.zeros((3, 32, 32), np.uint8),
+                None,
+                "seconds",
+                30,
+                epoch,
+            )
+
+    monkeypatch.setattr(sys.modules[__name__], "irregular", irregular, raising=False)
+    cfg.video.mode = "live"
+    cfg.video.max_frames = 7
+    for source in cfg.video.streams.values():
+        source.uri = "plugin:" + __name__ + ":irregular"
+    rows, stats = run(cfg)
+    for key in cfg.video.streams:
+        seq = [r for r in rows if r["stream"] == key]
+        assert [r["index"] for r in seq] == [0, 1, 4, 5, 6]
+        assert seq[2]["source_delta"] == pytest.approx(0.2)
+        assert seq[3]["delta"] == 0 and seq[3]["source_fps"] is None
+        assert seq[4]["source_fps"] == pytest.approx(50)
+        assert stats["streams"][key]["counts"]["out_of_order"] == 2
+        assert stats["streams"][key]["counts"]["timestamp_gap"] == 1

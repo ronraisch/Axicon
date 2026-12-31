@@ -97,7 +97,10 @@ def test_deploy(setup):
         == sm["spec"]["selector"]["matchLabels"]
     )
     panels = json.loads(cm["data"]["brightness.json"])["panels"]
-    assert len(panels) == 9
+    assert any("by pod" in p["title"] for p in panels)
+    assert all('pod=~"$pod"' in p["targets"][0]["expr"] for p in panels)
+    variables = json.loads(cm["data"]["brightness.json"])["templating"]["list"]
+    assert variables[-1]["name"] == "pod" and variables[-1]["includeAll"]
     assert {f"Stage P{q} (seconds)" for q in (50, 95, 99)} <= {
         p["title"] for p in panels
     }
