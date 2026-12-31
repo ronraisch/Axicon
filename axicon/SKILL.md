@@ -5,6 +5,8 @@ description: Extract a minimal reproducible Axicon image or video inference serv
 
 # Research to Axicon
 
+Start with `axicon guide migrate`. Read only the relevant route below. Use `axicon guide --schema config` and `axicon guide --schema request` for exact fields in the installed version. For supported notebooks or packages go straight to **Notebook and task handoff** after baseline capture. Tensor NPZ optimization applies to custom tensor models. Native tasks use independent suite.json replay. For a running incident begin with `axicon guide debug`.
+
 Work in the research repository. Preserve the research tree and uncommitted changes. Build an isolated inference/ subtree and run Axicon from there. Keep the source paths, selected checkpoint hash, preprocessing constants, decision record and reproducible commands in inference/HANDOFF.md.
 
 ## Reconstruct the baseline before refactoring
