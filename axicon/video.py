@@ -61,10 +61,14 @@ async def sink(target):
                     timeout=10,
                 )
         else:
-            file = stack.enter_context(open(target, "x", encoding="utf8"))
+            from anyio import open_file
+
+            file = await stack.enter_async_context(
+                await open_file(target, "x", encoding="utf8")
+            )
 
             async def emit(row):
-                file.write(json.dumps(row, allow_nan=False) + "\n")
+                await file.write(json.dumps(row, allow_nan=False) + "\n")
 
         yield emit
 
