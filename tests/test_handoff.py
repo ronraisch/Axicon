@@ -80,7 +80,9 @@ def test_dashboard(monkeypatch):
     with TestClient(app) as client:
         for path in ["/dashboard", "/dashboard/status"]:
             assert client.get(path).status_code == 401
-        assert client.get("/dashboard", auth=("test", "demo")).status_code == 200
+        page = client.get("/dashboard", auth=("test", "demo"))
+        assert page.status_code == 200
+        assert "Prometheus metrics" not in page.text
 
 
 def test_failed_comparison(tmp_path):

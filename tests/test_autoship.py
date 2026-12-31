@@ -122,6 +122,13 @@ def test_histogram(monkeypatch):
         ),
         SimpleNamespace(ready=True, registry=r, connection=None),
     )
-    data = TestClient(app).get("/dashboard/status").json()
+    client = TestClient(app)
+    page = client.get("/dashboard").text
+    assert '<html lang="en">' in page
+    assert "Prometheus metrics" in page
+    data = client.get("/dashboard/status").json()
+    assert "Image streamer" in data["stages"]
+    assert "Pixel source" in data["links"]
+    assert not any("א" <= letter <= "ת" for letter in page + str(data))
     assert sum(x["count"] for x in data["buckets"]) == 4
     assert data["buckets"][-1]["count"] == 1
