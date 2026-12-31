@@ -7,7 +7,8 @@ from secrets import compare_digest
 from fastapi import FastAPI, HTTPException, Header, Response
 import numpy as np
 from . import Request, Strict, Window
-from .pixels import Pixels
+from .pixels import Pixels, OutsideRaster
+from . import Tile
 
 
 class Crop(Strict):
@@ -17,7 +18,7 @@ class Crop(Strict):
     bands: list[int]
 
 
-def crop_app(c, source):
+def crop_app(c, source, max_pixels=None):
     if c.sources[source].startswith(("http:", "https:", "plugin:")):
         raise ValueError("choose a storage source")
     token = os.environ.get("AXICON_CROP_TOKEN")
@@ -39,8 +40,17 @@ def crop_app(c, source):
     async def window(body: Crop, authorization: str = Header("")):
         if token and not compare_digest(authorization, "Bearer " + token):
             raise HTTPException(401)
-        if body.bands != c.bands or (body.window.height, body.window.width) != c.size:
+        if (
+            body.bands != c.bands
+            or body.window.height > c.size[0]
+            or body.window.width > c.size[1]
+        ):
             raise HTTPException(422)
+        if (
+            max_pixels is not None
+            and body.window.width * body.window.height > max_pixels
+        ):
+            raise HTTPException(413)
         if slots.locked():
             raise HTTPException(429)
         async with slots:
@@ -52,6 +62,12 @@ def crop_app(c, source):
                     **body.model_dump(exclude={"bands"}),
                 )
                 t = await app.state.reader.read(r)
+            except OutsideRaster:
+                # A subwindow of a padded parent may lie entirely outside the image.
+                shape = (body.window.height, body.window.width)
+                t = Tile(
+                    np.zeros((len(c.bands), *shape), c.dtype), np.zeros(shape, bool)
+                )
             except ValueError:
                 raise HTTPException(422) from None
             except OSError:
