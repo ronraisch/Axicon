@@ -34,7 +34,14 @@ def package(c, destination, extra):
     deps = requirements.read_text() if requirements.exists() else ""
     extras = {"torch": "torch", "compile": "torch", "onnx": "cpu", "triton": "triton"}
     extra_spec = "[" + extras[c.engine] + "]" if c.engine in extras else ""
-    (d / "requirements.txt").write_text(deps + f"\naxicon-serving{extra_spec}==0.3.1\n")
+    if c.video:
+        groups = ["tracking" if c.video.tracker else "video"]
+        if c.engine in extras:
+            groups.append(extras[c.engine])
+        if any(cam.uri.startswith("s3://") for cam in c.video.streams.values()):
+            groups.append("s3")
+        extra_spec = "[" + ",".join(groups) + "]"
+    (d / "requirements.txt").write_text(deps + f"\naxicon-serving{extra_spec}==0.4.0\n")
     (d / "Containerfile").write_text("""ARG BASE=python:3.12-slim
 FROM ${BASE}
 WORKDIR /app
