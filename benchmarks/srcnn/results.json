@@ -1,0 +1,23 @@
+{
+  "engine": "compile",
+  "input_shape": [
+    255,
+    255,
+    3
+  ],
+  "weights_sha256": "364ec936313d0fd1052c641b20cefd8153a2c1d89712f357f804f0119ab7ab90",
+  "model_sha256": "fd9294fbc4c11ba60fb65732c5a712b6821dc6d6a1a811ea13f41ad9e2821d33",
+  "max_delta": 1.0,
+  "matching_channels": 0.9999487376650006,
+  "matching_pixels": 0.9998615916955017,
+  "holdout": {
+    "tiles_s": 3.9116598357328187,
+    "p95_ms": 417.40033370224404,
+    "quality": {
+      "pixel_agreement": 0.9999487376650006
+    },
+    "tune": "0786143795dd5b0cd1e814c9ec05a000399befc136bfb02b02b59a58e290a7c8",
+    "holdout": "6907a5bc2bcf12fb16831073ed4a456cd4f9a5351839db94f0bd74cbef693fea",
+    "weights": "364ec936313d0fd1052c641b20cefd8153a2c1d89712f357f804f0119ab7ab90"
+  }
+}
