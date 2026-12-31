@@ -21,4 +21,4 @@ class Edges(StatefulVideoModel):
 
     def consume(self, outputs, frame, state):
         state["seen"] = state.get("seen", 0) + 1
-        return dict(regions=int(outputs["regions"]), seen=state["seen"])
+        return {"regions": int(outputs["regions"]), "seen": state["seen"]}
