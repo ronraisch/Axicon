@@ -26,7 +26,7 @@ async def main():
             c.video.max_frames = 120
             seq = {k: [] for k in c.video.streams}
 
-            async def capture(row):
+            async def capture(row, seq=seq):
                 items = seq[row["stream"]]
                 assert row["index"] == len(items)
                 assert row["result"]["seen"] == len(items) + 1
