@@ -1,0 +1,135 @@
+"""Replay immutable upstream evidence without calling external production sinks."""
+
+import asyncio
+import base64
+import json
+import os
+import time
+import zlib
+from pathlib import Path
+
+import numpy as np
+from .research import digest
+
+
+def match(expected, actual, root):
+    for key, value in expected.items():
+        result = actual[key]
+        if key == "flow":
+            a = np.load(root / value, allow_pickle=False)
+            b = np.frombuffer(
+                zlib.decompress(base64.b64decode(result["data"])), dtype="<f4"
+            ).reshape(result["shape"])
+            np.testing.assert_allclose(a, b, atol=1e-4, rtol=1e-5)
+        elif key in {"tracks", "detections", "masks"}:
+            for reference, row in zip(value, result, strict=True):
+                if set(reference) != set(row):
+                    raise ValueError("output fields changed")
+                for field, v in reference.items():
+                    if field in {"score", "xyxy"}:
+                        np.testing.assert_allclose(row[field], v, rtol=1e-5, atol=1e-4)
+                    elif v != row[field]:
+                        raise ValueError(f"{field} mismatch")
+        elif value != result:
+            raise ValueError(f"{key} mismatch")
+
+
+def replay(c, root, cases):
+    if c.video:
+        from .video_runtime import Runner
+        from . import Camera
+
+        rows = []
+
+        async def capture(row):
+            if "index" in row:
+                rows.append(row)
+
+        v = c.video
+        v.mode = "offline"
+        v.sink = v.clips_dir = v.checkpoint_dir = None
+        v.streams = {"review": Camera(uri=str(root / "video.mp4"))}
+        v.max_frames = len(cases)
+        stats = asyncio.run(Runner(c, capture).run())
+        for row, case in zip(rows, cases, strict=True):
+            if row["index"] != case["index"]:
+                raise ValueError("frame order")
+            match(case["expected"], row["result"], root)
+        return stats["fps"], stats["streams"]["review"]["p95_ms"], "video post-decode"
+    from fastapi.testclient import TestClient
+    from .service import create_app
+
+    c.amqp = None
+    c.sources = {"local": str(root)}
+    c.fetch = {}
+    times = []
+    with TestClient(create_app(c), raise_server_exceptions=True) as client:
+        for i, case in enumerate(cases):
+            body = {**case["request"], "model_version": c.version, "request_id": str(i)}
+            start = time.perf_counter()
+            r = client.post("/v1/predict", json=body)
+            times.append(time.perf_counter() - start)
+            r.raise_for_status()
+            match(case["expected"], r.json(), root)
+    return (
+        len(times) / sum(times),
+        float(np.percentile(times, 95) * 1000),
+        "in-process HTTP including pixel reads",
+    )
+
+
+def certify(c, suite, stage, output, min_rate=0, p95=None):
+    from jinja2 import Environment
+
+    d = Path(output) / stage
+    d.mkdir(parents=True, exist_ok=True)
+    summary = {
+        "stage": stage,
+        "component": c.name,
+        "version": c.version,
+        "commit": os.getenv("CI_COMMIT_SHA", "local"),
+        "task": c.native.task if c.native else "custom",
+        "passed": False,
+        "min_rate": min_rate,
+        "max_p95_ms": p95,
+    }
+    try:
+        root = Path(suite).resolve()
+        cases = json.loads((root / "suite.json").read_text())
+        if not cases or any(not r["expected"] or not r["ms"] > 0 for r in cases):
+            raise ValueError("missing independent evidence")
+        ref = [r["ms"] for r in cases]
+        summary.update(
+            samples=len(cases),
+            suite_sha256=digest(root / "suite.json"),
+            research_per_s=1000 / float(np.mean(ref)),
+            research_p95_ms=float(np.percentile(ref, 95)),
+        )
+        if c.weights:
+            summary["weights_sha256"] = digest(c.weights)
+        rate, latency, scope = replay(c.model_copy(deep=True), root, cases)
+        summary.update(
+            service_per_s=rate,
+            service_p95_ms=latency,
+            measurement=scope,
+            matched=len(cases),
+        )
+        if rate < min_rate or (p95 is not None and latency > p95):
+            raise ValueError("service budget exceeded")
+        summary["passed"] = True
+    except Exception as e:
+        summary["failure"] = type(e).__name__
+        raise
+    finally:
+        (d / "comparison.json").write_text(
+            json.dumps(summary, indent=2, allow_nan=False)
+        )
+        html = Environment(
+            autoescape=True
+        ).from_string("""<!doctype html><meta charset=utf-8><title>Axicon replay</title>
+<style>body{margin:4%;font:16px system-ui;color:#183149}td,th{padding:.6em;text-align:left}tr:nth-child(odd){background:#e7f5f2}</style>
+<h1>{{s.component}} · {{s.stage}}</h1><h2>{{"PASS" if s.passed else "BLOCKED"}}</h2>
+<p>Research timing covers the reference function. Service timing covers the scope below. Equality is checked against recorded results, not ground truth.</p>
+<table>{% for k,v in s.items() %}<tr><th>{{ k }}</th><td>{{v}}</td></tr>{% endfor %}</table>""")
+        (d / "comparison.html").write_text(html.render(s=summary))
+    return summary
