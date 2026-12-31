@@ -1,23 +1,34 @@
 import numpy as np
 
 from . import Tile, load
+from .hardware import gpu_info, threads
 
 
 class Engine:
     def __init__(self, c):
         self.c = c
         self.model = load(c.entrypoint)()
+        if c.precision != "fp32" and (
+            c.engine not in ("torch", "compile") or c.device != "cuda"
+        ):
+            raise ValueError("AMP requires CUDA torch")
         if c.engine == "onnx":
             import onnxruntime as ort
 
+            options = ort.SessionOptions()
+            options.intra_op_num_threads = threads(c)
             self.session = ort.InferenceSession(
-                c.weights, providers=["CPUExecutionProvider"]
+                c.weights, sess_options=options, providers=["CPUExecutionProvider"]
             )
             (self.key,) = self.session.get_inputs()
             self.names = [x.name for x in self.session.get_outputs()]
         elif c.engine in ("torch", "compile"):
             import torch
 
+            if c.device == "cuda":
+                gpu_info(c)
+            else:
+                torch.set_num_threads(threads(c))
             self.net = self.model.load_model(c.weights).eval().to(c.device)
             if c.engine == "compile":
                 self.net = torch.compile(self.net)
@@ -58,9 +69,28 @@ class Engine:
             case _:
                 import torch
 
-                with torch.inference_mode():
+                from contextlib import nullcontext
+
+                amp = (
+                    nullcontext()
+                    if c.precision == "fp32"
+                    else torch.autocast(
+                        "cuda",
+                        dtype=torch.float16
+                        if c.precision == "fp16"
+                        else torch.bfloat16,
+                    )
+                )
+                with torch.inference_mode(), amp:
                     out = {
-                        k: v.detach().cpu().numpy()
+                        k: (
+                            v.float()
+                            if v.dtype in (torch.float16, torch.bfloat16)
+                            else v
+                        )
+                        .detach()
+                        .cpu()
+                        .numpy()
                         for k, v in self.net(torch.from_numpy(x).to(c.device)).items()
                     }
         if not out or any(
