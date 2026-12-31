@@ -30,7 +30,16 @@ class Owner(Strict):
     support: str
 
 
+class History(Strict):
+    gateway: str = Field(
+        pattern=r"^https://[a-z0-9.-]+(:[0-9]{1,5})?/api/logs/v1/application/?$"
+    )
+    reader: str = Field(pattern=DNS)
+    caConfigMap: str = Field(pattern=DNS)
+
+
 class Target(Strict):
+    history: History | None = None
     context: str = Field(pattern=r"^[a-zA-Z0-9_.:@/-]+$")
     namespace: str = Field(pattern=DNS)
     dashboardSecret: str = Field(pattern=DNS)
@@ -184,6 +193,7 @@ def resolve(config, catalog, answers):
         )
         plans[stage] = dict(
             stage=stage,
+            history=t.history.model_dump() if t.history else None,
             context=t.context,
             namespace=t.namespace,
             bindings=bindings,
@@ -239,6 +249,44 @@ def manifests(plan, image):
                     "secretKeyRef": {"name": name, "key": key, "optional": optional}
                 },
             }
+        )
+    if history := plan.get("history"):
+        h = History.model_validate(history)
+        pod["serviceAccountName"] = h.reader
+        pod["volumes"].append(
+            dict(
+                name="log-reader",
+                projected=dict(
+                    sources=[
+                        dict(
+                            serviceAccountToken=dict(
+                                expirationSeconds=3600, path="token"
+                            )
+                        ),
+                        dict(
+                            configMap=dict(
+                                name=h.caConfigMap,
+                                items=[dict(key="service-ca.crt", path="ca.crt")],
+                            )
+                        ),
+                    ]
+                ),
+            )
+        )
+        directory = "/var/run/axicon-logs"
+        container["volumeMounts"].append(
+            dict(name="log-reader", mountPath=directory, readOnly=True)
+        )
+        container["env"].extend(
+            [
+                dict(
+                    name="AXICON_NAMESPACE",
+                    valueFrom=dict(fieldRef=dict(fieldPath="metadata.namespace")),
+                ),
+                dict(name="AXICON_LOKI_URL", value=h.gateway),
+                dict(name="AXICON_LOKI_TOKEN", value=directory + "/token"),
+                dict(name="AXICON_LOKI_CA", value=directory + "/ca.crt"),
+            ]
         )
     if plan["dashboard"] == "enabled":
         docs.append(

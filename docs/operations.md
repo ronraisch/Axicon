@@ -40,3 +40,31 @@ The banner describes one instance. In a multi-replica deployment, use a sticky r
 - Video uses the worst measured per-stream P95 against the video latency budget. Frame errors are cumulative. Select a stream for its counters and freshness.
 
 The latest 256 prediction records are held in process memory until evicted or restarted. A request ID, transport, timestamp, status, duration and stage timings are visible to dashboard users. Use opaque IDs without personal data. Pixels, source paths, exception messages and prediction results are excluded. Requests rejected before the prediction handler are outside this view. Protect the dashboard route and its status API together.
+
+## Fleet history on OpenShift
+
+Use **Fleet history** in the authenticated service dashboard. Select the interval (up to seven days per query), compare pod activity, click a time bucket to zoom, select a pod and filter by outcome or exact ID. The selected record shows its version, transport, log time and per-request stages. Selecting the pod name in the detail view locates the same ID in that pod. Refresh explicitly to move a relative window. Live pod shows current readiness. History includes terminated pods and cannot identify quiet or unready replicas that produced no events.
+
+### One-time target enrollment
+
+History is opt-in. Add the following mapping to the approved target under each applicable stage in the organizational catalog. Replace the sample names with those provisioned by the cluster administrator.
+
+~~~yaml
+history:
+  gateway: https://logging-loki-gateway-http.openshift-logging.svc:8080/api/logs/v1/application
+  reader: axicon-log-reader
+  caConfigMap: axicon-service-ca
+~~~
+
+- Use an OpenShift Logging application tenant which already collects the worker's stdout and preserves its message. This integration expects Loki stream labels log_type=application, kubernetes_namespace_name, kubernetes_pod_name and kubernetes_container_name=worker. Verify the labels first, especially with OTLP pipelines. The API appends /loki/api/v1/query_range to the configured gateway.
+- Provision a dedicated service account allowed to read the application logs of this namespace through the gateway. Check access with your platform administrator. A projected token is readable by the entire worker, including the model. Use a dedicated namespace and trusted model code. The manifests do not create role bindings or grant cluster-wide access.
+- Supply the OpenShift service CA bundle under service-ca.crt in a dedicated ConfigMap, for example one annotated with service.beta.openshift.io/inject-cabundle=true. Allow HTTPS egress to the gateway. The deployment requests a rotating one-hour token and reads it server-side on each query. Keep the existing dashboard Secret and TLS Route. There is no additional public endpoint outside /dashboard.
+- Rebuild the SDK wheel from this revision in the internal index and rebuild the worker image. Render and apply the stage manifests through the normal pipeline. Check one known ID in Fleet history and compare the result to the request log. Verify a denied reader returns an error rather than an empty success. Missing mounts can prevent startup. Omit history to retain live-only operation.
+
+### Scope, cost and limits
+
+The worker writes one AXICON_EVT1 line per completed prediction attempt including failures handled by Runtime.predict. It captures the transport, opaque request ID, model version, processing time, stage durations and status. Video emits one event per inferred frame (stream/epoch/index) plus terminal reconnect failures. Frame time is post-decode latency. It does not include per-frame stage spans, dropped frames or sink acknowledgements. Never use sensitive identifiers. Hex and base64 are encodings, not confidentiality controls. Do not promote IDs to Loki labels. Enabling this increases log volume and synchronous stdout work, particularly for high-rate video. Size forwarding and retention accordingly.
+
+Historical counts are computed by Loki across the selected range, independently of pagination. Times refer to the log timestamp. Loki retention, ingestion delay, forwarding losses and duplicate ingestion affect these counts. The list fetches 100 entries per page, preserves timestamp ties and asks for narrower filters if more than 100 events have the same nanosecond timestamp. Use exact ID search to trace retries. History starts with the first instrumented event. Existing ServiceMonitor and Grafana resources continue to serve long-term metrics.
+
+See [the three-replica test](../benchmarks/history/README.md).

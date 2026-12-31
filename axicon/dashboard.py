@@ -13,7 +13,7 @@ PAGE = """<!doctype html>
 <title>Axicon / Service monitor</title>
 <style>
 *{box-sizing:border-box}
-:root{--ink:#192230;--sub:#586575;--rule:#d9dfe6;--blue:#245bd4;--bg:#fff}
+:root{--ink:#192230;--sub:#586575;--rule:#d9dfe6;--blue:#087871;--bg:#fff}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 Arial,sans-serif;font-variant-numeric:tabular-nums}
 main,.nav{width:min(1152px,92%);margin:auto}
 header{border-bottom:1px solid var(--rule)}
@@ -58,18 +58,18 @@ article{padding-left:12px}article:nth-child(4){border:0;padding:0}strong{font-si
 #bars{min-height:0}#chart{height:180px}#stats small{font-size:12px}
 section{padding:19px 0}.title{gap:10px}#dist .line{grid-template-columns:104px 1fr 43px}
 }
-:root{--ink:#152238;--blue:#165acf;--sub:#596980;--rule:#dce3ec}
-body{background:#f5f7fa;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
-header{background:#14253c;color:white;border:0}.nav{min-height:52px}.nav small{color:#cbd6e6}.brand:after{content:"Service monitor";font-size:13px;font-weight:400;color:#cbd6e6;letter-spacing:0;border-left:1px solid #536379;padding-left:16px;margin-left:16px}
+:root{--ink:#152238;--blue:#006d69;--sub:#596980;--rule:#dce3ec}
+body{background:white;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
+header{background:#122433;color:white;border:0}.nav{min-height:52px}.nav small{color:#cbd6e6}.brand:after{content:"Live pod";font-size:13px;font-weight:400;color:#cbd6e6;letter-spacing:0;border-left:1px solid #536379;padding-left:16px;margin-left:16px}
 #pause{background:transparent;border-color:#65768b;color:white}#pause:hover{background:#293b52}
 .title{padding:23px 0 18px}h1{font-size:27px;letter-spacing:-.75px}
 #summary{display:flex;align-items:center;gap:16px;padding:13px 18px;border-left:4px solid var(--accent);background:var(--wash);margin-bottom:16px}
 #health{font-size:16px;color:var(--accent)}#health:before{background:currentColor}#reason{flex:1}#go{font-weight:600;background:none;color:var(--accent);border:0}
-#workspace{background:white;border:1px solid var(--rule);border-radius:7px;overflow:hidden}
+#workspace{background:white;border:1px solid var(--rule);border-radius:2px;overflow:hidden}
 #stats{border-top:0;padding:0;grid-template-columns:repeat(4,1fr)}
 #stats button{background:none;text-align:left;border:0;border-radius:0;padding:17px 22px;border-right:1px solid var(--rule);min-width:0}
 #stats button:last-child{border:0}#stats button strong.bad{color:#b33221!important}#stats button:hover,.pick:hover{background:#f3f7fd}
-#stats button[aria-pressed=true]{box-shadow:inset 0 -3px var(--blue);background:#f3f7ff}
+#stats button[aria-pressed=true]{box-shadow:inset 0 -3px var(--blue);background:#edf7f6}
 #stats button[aria-pressed=true] strong{color:var(--blue)}
 strong{font-size:29px;font-weight:600;letter-spacing:-1px;margin:4px 0}#stats small{display:block}
 .grid{gap:0;grid-template-columns:1.35fr 1fr}section{padding:21px 23px;border-bottom:0}
@@ -80,7 +80,7 @@ nav{display:flex;gap:20px;border-bottom:1px solid #ccd5e2;margin-top:14px}
 nav button{background:none;border:0;border-radius:0;padding:12px 2px;font-weight:600;color:var(--sub);font-size:14px}
 nav button[aria-selected=true]{box-shadow:inset 0 -2px var(--blue);color:var(--blue)}
 [hidden]{display:none!important}
-.panel{margin-top:15px;background:white;border:1px solid var(--rule);border-radius:6px;overflow:hidden}
+.panel{margin-top:15px;background:white;border:1px solid var(--rule);border-radius:2px;overflow:hidden}
 #filterbar{padding:12px 18px;border-bottom:1px solid var(--rule);flex-wrap:wrap}
 input,select{background:white;color:inherit;font:inherit;font-size:13px;padding:7px 9px;border:1px solid #becbdc;border-radius:4px;min-width:0}
 #records{display:grid;grid-template-columns:1.65fr 1fr}
@@ -88,7 +88,7 @@ input,select{background:white;color:inherit;font:inherit;font-size:13px;padding:
 #trace p{font-size:13px;color:var(--sub)}#trace .line{min-height:28px;font-size:13px}
 .pick{font:13px ui-monospace,monospace;display:grid;width:100%;grid-template-columns:80px 1fr 78px 78px 94px;gap:8px;padding:11px 17px;text-align:left;border:0;border-radius:0;border-bottom:1px solid #e8edf4}
 .pick span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pick span:last-child{text-align:right}
-.pick.active{background:#e9f1ff;box-shadow:inset 3px 0 var(--blue)}.ok{color:#087553}
+.pick.active{background:#e8f5f2;box-shadow:inset 3px 0 var(--blue)}.ok{color:#087553}
 .head{position:sticky;top:0;background:#f7f9fc;font:600 12px Arial;color:var(--sub)}
 #filterbar .tools{gap:7px}#scope{font-size:12px}#help{margin-top:6px}
 #trace h2{font-size:15px}#trace .line{grid-template-columns:125px 1fr 77px}
@@ -102,8 +102,9 @@ section{padding:16px}.title{padding:17px 0}#summary{flex-wrap:wrap;gap:7px;paddi
 .pick span:nth-child(3){display:none}.brand:after{display:none}nav{gap:14px}nav button{font-size:13px}
 #bars .line,#trace .line{grid-template-columns:118px 1fr 76px}
 }
+@media(max-width:460px){.nav small{display:none}.tools{gap:8px}.nav .tools{margin-left:auto}}
 </style></head><body>
-<header><div class="nav"><div class="brand"><svg width="24" height="18" viewBox="0 0 24 18" aria-hidden="true"><path d="M0 17L9 1H13L4 17ZM7 17L16 1H20L11 17ZM14 17L19 8L21 12L18 17Z" fill="currentColor"/></svg>Axicon</div>
+<header><div class="nav"><div class="brand"><svg width="24" height="18" viewBox="0 0 24 18" aria-hidden="true"><path d="M0 17L9 1H13L4 17ZM7 17L16 1H20L11 17ZM14 17L19 8L21 12L18 17Z" fill="#77e0cb"/></svg>Axicon</div>
 <div class="tools"><small id="clock">Connecting</small><button id="pause">Pause</button></div></div></header>
 <main>
 <div class="flex title"><div><h1 id="name">Service monitor</h1><div id="context" class="muted"></div></div><small id="scope"></small></div>
@@ -139,13 +140,13 @@ function plot(){
  if(points.length<2){c.fillStyle='#586575';c.textAlign='center';c.fillText('Waiting for samples',w/2+12,h/2);return}
  if(key==='p95'&&latest.diagnosis.target){
  const ty=y(latest.diagnosis.target);c.strokeStyle='#b06618';c.setLineDash([4,4]);c.beginPath();c.moveTo(37,ty);c.lineTo(w-11,ty);c.stroke();c.setLineDash([])}
- c.beginPath();points.forEach((p,i)=>{if(p[key]!=null){if(points[i-1]?.[key]==null)c.moveTo(x(i),y(p[key]));else c.lineTo(x(i),y(p[key]))}});c.strokeStyle='#245bd4';c.lineWidth=2;c.stroke();
+ c.beginPath();points.forEach((p,i)=>{if(p[key]!=null){if(points[i-1]?.[key]==null)c.moveTo(x(i),y(p[key]));else c.lineTo(x(i),y(p[key]))}});c.strokeStyle='#087871';c.lineWidth=2;c.stroke();
 
  c.fillStyle='#586575';const last=points.length-1,steps=Math.min(last,w>500?5:2);
  for(let j=0;j<=steps;j++){const i=Math.round(last*j/steps);c.textAlign=j===0?'left':j===steps?'right':'center';c.fillText(stamp(points[i].time),x(i),h-6)}
  let i=hover===null?last:Math.max(0,Math.min(last,Math.round((hover-37)*last/(w-48))));
  if(hover!==null){c.fillStyle='#596a81';c.fillRect(x(i),10,1,h-39);let left=Math.min(w-139,Math.max(0,x(i)-65));c.fillStyle='#192230';c.fillRect(left,0,139,24);c.textAlign='center';c.fillStyle='white';c.fillText(stamp(points[i].time)+'   '+(points[i][key]?.toFixed(2)??'—'),left+69,16)}
- if(points[i][key]==null)return; c.fillStyle='#245bd4';c.beginPath();c.arc(x(i),y(points[i][key]),3,0,2*Math.PI);c.fill()
+ if(points[i][key]==null)return; c.fillStyle='#087871';c.beginPath();c.arc(x(i),y(points[i][key]),3,0,2*Math.PI);c.fill()
 }
 el('chart').onpointermove=e=>{hover=e.offsetX;plot()};
 el('chart').onpointerleave=()=>{hover=null;plot()};
@@ -335,6 +336,11 @@ def mount(app, c, worker):
         ):
             raise HTTPException(401, headers={"WWW-Authenticate": "Basic"})
 
+    if os.getenv("AXICON_LOKI_URL"):
+        from .history import routes
+
+        routes(app, c, check)
+
     @app.get(
         "/dashboard",
         response_class=HTMLResponse,
@@ -342,10 +348,16 @@ def mount(app, c, worker):
         include_in_schema=False,
     )
     def page():
+        html = PAGE
+        if os.getenv("AXICON_LOKI_URL"):
+            html = html.replace(
+                '<small id="clock">',
+                '<a href="/dashboard/history" style="color:#91e6d8;white-space:nowrap">Fleet history</a><small id="clock">',
+            )
         if os.getenv("AXICON_STAGE"):
             # OpenShift exposes only the dashboard route.
-            return PAGE.replace('<a href="/metrics">Prometheus metrics</a>', "")
-        return PAGE
+            return html.replace('<a href="/metrics">Prometheus metrics</a>', "")
+        return html
 
     @app.get(
         "/dashboard/status", dependencies=[Depends(check)], include_in_schema=False

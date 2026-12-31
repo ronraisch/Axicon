@@ -94,3 +94,31 @@ def test_failed_comparison(tmp_path):
     assert not json.loads((tmp_path / "integration/comparison.json").read_text())[
         "passed"
     ]
+
+
+def test_log_reader():
+    catalog = read(ROOT / "organization/catalog.yaml")
+    a = read(ROOT / "organization/answers.yaml")
+
+    def pod():
+        plan = resolve(cfg(), catalog, a)["integration"]
+        return manifests(plan, "example.invalid/sam:local")[0]["spec"]["template"][
+            "spec"
+        ]
+
+    assert "serviceAccountName" not in pod()
+    catalog["targets"]["central"]["integration"]["history"] = {
+        "gateway": "https://logging-loki-gateway-http.openshift-logging.svc:8080/api/logs/v1/application",
+        "reader": "team-log-reader",
+        "caConfigMap": "service-ca",
+    }
+    spec = pod()
+    assert spec["serviceAccountName"] == "team-log-reader"
+    assert not spec["automountServiceAccountToken"]
+    assert (
+        spec["volumes"][-1]["projected"]["sources"][0]["serviceAccountToken"][
+            "expirationSeconds"
+        ]
+        == 3600
+    )
+    assert "AXICON_LOKI_URL" in {x["name"] for x in spec["containers"][0]["env"]}

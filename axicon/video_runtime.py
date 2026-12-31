@@ -12,6 +12,7 @@ from prometheus_client import CollectorRegistry, Gauge, Histogram
 from prometheus_client import Counter as PCounter
 from tenacity import wait_random_exponential
 
+from .history import emit as log_event
 from . import load
 from .engine import Engine
 from .observe import span
@@ -195,6 +196,18 @@ class Runner:
                         raise
                     if epoch >= v.reconnects:
                         self.count(key, "failed")
+                        log_event(
+                            self.c,
+                            dict(
+                                id=f"{key}/{epoch}/disconnect",
+                                time=int(time.time() * 1000),
+                                failed="Video streamer",
+                                ms=None,
+                                transport="video",
+                                code=503,
+                                spans={},
+                            ),
+                        )
                         return
                     epoch += 1
                     self.count(key, "reconnect")
@@ -314,6 +327,18 @@ class Runner:
                 self.latency.labels(k).observe(delay)
                 self.times[k].append(delay * 1000)
                 self.count(k, "inferred")
+                log_event(
+                    self.c,
+                    dict(
+                        id=f"{k}/{f.epoch}/{f.index}",
+                        time=int(time.time() * 1000),
+                        failed=None,
+                        ms=round(delay * 1000, 3),
+                        transport="video",
+                        code=200,
+                        spans={},
+                    ),
+                )
                 if fast:
                     self.count(k, "fast")
                 if delay * 1000 > self.v.latency_ms:

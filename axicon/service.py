@@ -22,6 +22,7 @@ from .engine import Engine
 from .observe import span
 from .pixels import Pixels
 from .fetch import FetchError
+from .history import emit
 
 
 class Runtime:
@@ -216,6 +217,7 @@ class Runtime:
                 }
             )
             self.count.labels(transport, status).inc()
+            emit(c, self.recent[-1])
 
     async def consume(self, msg):
         task = asyncio.current_task()
