@@ -3,18 +3,19 @@
 import atexit
 import json
 import os
-from pathlib import Path
-import subprocess
 import shutil
+import subprocess
 import sys
 import tempfile
 import threading
 import time
+from pathlib import Path
 from typing import Literal
 
 import httpx
 from pydantic import Field
-from . import Config, Strict, Request
+
+from . import Config, Request, Strict
 from .organization import read, resolve
 from .research import digest
 
@@ -31,6 +32,7 @@ class Recipe(Strict):
     device: Literal["cpu", "cuda"] = "cpu"
     reference_cells: list[int] = []
     replace_literals: dict[str, str] = {}
+    sample: str | None = None
     suite: str | None = None
     size: tuple[int, int] | None = None
     catalog: str | None = None
@@ -49,7 +51,7 @@ def prepare(root, filename):
     if not path.is_file():
         raise ValueError("Choose a reviewed ship.yaml under the workspace")
     p = Recipe.model_validate(read(path))
-    for key in ["source", "weights", "suite", "catalog", "answers"]:
+    for key in ["source", "weights", "sample", "suite", "catalog", "answers"]:
         value = getattr(p, key)
         if value:
             file, sep, attr = (
@@ -61,13 +63,15 @@ def prepare(root, filename):
             setattr(p, key, str(full) + sep + attr)
     if bool(p.catalog) != bool(p.answers):
         raise ValueError("Select both catalog and answers")
-    if bool(p.suite) == bool(p.reference_cells):
-        raise ValueError("Choose reference_cells or a frozen suite")
+    if p.sample and (p.task != "detection" or not Path(p.source).is_dir()):
+        raise ValueError("Sample capture needs a detection package")
+    if sum(map(bool, (p.suite, p.reference_cells, p.sample))) != 1:
+        raise ValueError("Choose reference_cells or a frozen suite or a sample")
     if p.reference_cells and (
         p.task != "segmentation" or not p.source.endswith(".ipynb") or p.cell is None
     ):
         raise ValueError("Notebook capture needs a single-mask prediction cell")
-    if p.suite and p.replace_literals:
+    if not p.reference_cells and p.replace_literals:
         raise ValueError("Overrides require fresh notebook capture")
     if p.task == "tracking" and not p.size:
         raise ValueError("Specify tracking size")
@@ -154,7 +158,10 @@ def child(action, run):
     c.amqp = None
     c.sources = {"local": str(suite)}
     if action == "serve":
-        import socket, uvicorn
+        import socket
+
+        import uvicorn
+
         from .service import create_app
 
         server = uvicorn.Server(uvicorn.Config(create_app(c), log_level="warning"))
@@ -195,7 +202,9 @@ def kill(proc):
 
 
 def overlay(run):
-    import base64, io
+    import base64
+    import io
+
     import numpy as np
     from PIL import Image
     from pycocotools.mask import decode
