@@ -1,0 +1,284 @@
+import asyncio
+import json
+
+import numpy as np
+import pytest
+
+av = pytest.importorskip("av")
+from axicon import Config, StatefulVideoModel
+from axicon.video import video_app
+from axicon.video_io import frames
+from axicon.video_runtime import Runner
+from axicon.video_tune import Search, optimize_video
+
+
+class Model(StatefulVideoModel):
+    def predict_batch(self, x):
+        return {"value": x.mean(axis=tuple(range(1, x.ndim)))}
+
+    def consume(self, outputs, f, state):
+        state["seen"] = state.get("seen", 0) + 1
+        return {
+            "seen": state["seen"],
+            "value": float(outputs["value"]),
+            "event": "alarm" if 3 <= f.index <= 5 else None,
+        }
+
+
+def head(raw, f):
+    return f.index
+
+
+@pytest.fixture
+def cfg(tmp_path):
+    path = tmp_path / "frames.mp4"
+    with av.open(str(path), "w") as dst:
+        st = dst.add_stream("mpeg4", rate=10)
+        st.width, st.height = 64, 48
+        st.pix_fmt = "yuv420p"
+        for i in range(20):
+            f = av.VideoFrame.from_ndarray(
+                np.full((48, 64, 3), i * 10, np.uint8), format="rgb24"
+            )
+            for p in st.encode(f):
+                dst.mux(p)
+        for p in st.encode():
+            dst.mux(p)
+    return Config(
+        name="test",
+        version="1",
+        entrypoint=__name__ + ":Model",
+        batch=4,
+        size=(32, 32),
+        sources={},
+        video={"streams": {"a": {"uri": str(path)}, "b": {"uri": str(path)}}},
+    )
+
+
+def run(c):
+    rows = []
+
+    async def emit(r):
+        rows.append(r)
+
+    summary = asyncio.run(Runner(c, emit).run())
+    return [r for r in rows if "result" in r], summary
+
+
+def test_batch_state(cfg):
+    cfg.video.heads = {"shared": __name__ + ":head"}
+    rows, stats = run(cfg)
+    assert stats["frames"] == 40
+    for k in ["a", "b"]:
+        seq = [r for r in rows if r["stream"] == k]
+        assert [r["index"] for r in seq] == list(range(20))
+        assert [r["result"]["seen"] for r in seq] == list(range(1, 21))
+        assert seq[3]["result"]["heads"]["shared"] == 3
+
+
+def test_sync(cfg):
+    cfg.video.sync_ms = 2
+    cfg.video.streams["b"].offset = 0.2
+    rows, _ = run(cfg)
+    assert len(rows) == 36
+    for a, b in zip(rows[::2], rows[1::2]):
+        assert a["timestamp"] == pytest.approx(b["timestamp"])
+
+
+def test_windows(cfg):
+    cfg.video.window = 3
+    cfg.video.stride = 2
+    rows, _ = run(cfg)
+    assert [r["index"] for r in rows if r["stream"] == "a"] == list(range(2, 20, 2))
+
+
+def test_seek_roi(cfg):
+    cfg.video.streams["a"].start = 0.6
+    cfg.video.streams["a"].roi = (2, 4, 16, 20)
+    first = next(frames(cfg, "a", 0))
+    assert first.origin == (2, 4) and first.timestamp == pytest.approx(0.6)
+    assert first.pixels.shape == (3, 32, 32)
+
+
+@pytest.mark.parametrize(
+    "policy", ["fixed_fps", "motion_based", "adaptive", "latest", "deadline"]
+)
+def test_sampling(cfg, policy):
+    cfg.video.policy = policy
+    cfg.video.fps = 5
+    rows, summary = run(cfg)
+    assert 0 < len(rows) <= 40
+    if policy == "fixed_fps":
+        assert len(rows) == 20
+    assert summary["streams"]["a"]["counts"]["decoded"] == 20
+
+
+def test_clip_checkpoint(cfg, tmp_path):
+    cfg.video.clips_dir = str(tmp_path / "clips")
+    cfg.video.checkpoint_dir = str(tmp_path / "state")
+    run(cfg)
+    files = list((tmp_path / "clips").glob("*.mp4"))
+    assert len(files) == 2
+    with av.open(str(files[0])) as clip:
+        assert len(list(clip.decode(video=0))) >= 6
+    rows, _ = run(cfg)
+    assert rows[0]["result"]["seen"] == 21
+
+
+def test_tune(cfg, tmp_path):
+    search = Search(batches=[2], buffers=[2], copies=[1, 2], repeats=1, frames=10)
+    folder = tmp_path / "artifact"
+    asyncio.run(optimize_video(cfg, search, folder))
+    assert (folder / "axicon.yaml").exists()
+    trials = json.loads((folder / "trials.json").read_text())
+    assert all("median_fps" in t for t in trials)
+    assert trials[1]["streams"] == 4
+
+
+def test_live_recovery(cfg):
+    cfg.video.mode = "live"
+    cfg.video.max_frames = 23
+    cfg.video.reconnects = 1
+    rows, stats = run(cfg)
+    assert stats["frames"] == 46
+    for key in cfg.video.streams:
+        assert stats["streams"][key]["counts"]["reconnect"] == 1
+        assert [r for r in rows if r["stream"] == key][-1]["result"]["seen"] == 3
+
+
+def test_monitor(cfg):
+    import time
+
+    from fastapi.testclient import TestClient
+
+    from axicon.deploy import resources
+
+    with TestClient(video_app(cfg)) as client:
+        for i in range(100):
+            data = client.get("/status").json()
+            if data["summary"] and not data["running"]:
+                break
+            time.sleep(0.02)
+        assert data["summary"]["frames"] == 40
+        assert "axicon_video_frames_total" in client.get("/metrics").text
+        assert client.get("/").status_code == 200
+    assert "AxiconStreamStale" in json.dumps(list(resources(cfg, "test")))
+
+
+@pytest.mark.parametrize("kind", ["byte", "bot"])
+def test_track(kind):
+    pytest.importorskip("trackers")
+    from axicon.video_io import Frame
+    from axicon.video_state import tracker, tracks
+
+    engine = tracker(kind, 10)
+    for i in range(5):
+        f = Frame("a", i, i / 10, np.zeros((3, 256, 256), np.uint8), i, "0.1", 10)
+        out = tracks(
+            engine, f, [{"xyxy": [10, 10, 100, 100], "class_id": 0, "score": 0.98}]
+        )
+    assert out[0]["track_id"] >= 0
+
+
+def test_torchcodec(cfg):
+    pytest.importorskip("torchcodec")
+    cfg.video.decoder = "torchcodec"
+    assert run(cfg)[1]["frames"] == 40
+
+
+def test_real_torch_video(cfg, tmp_path, monkeypatch):
+    pytest.importorskip("torch")
+    from axicon.starter import init
+
+    monkeypatch.chdir(tmp_path)
+    init("starter", "torch", True)
+    monkeypatch.setenv("CAMERA_1", cfg.video.streams["a"].uri)
+    import subprocess
+
+    proc = subprocess.run(
+        ["axicon", "video"], cwd="starter", check=True, capture_output=True, text=True
+    )
+    assert json.loads(proc.stdout)["frames"] == 20
+
+
+def test_strict_quality_gate(cfg, tmp_path):
+    from axicon.video_tune import check
+
+    with pytest.raises(ValueError, match="output parity"):
+        check(
+            cfg,
+            Search(),
+            {"a": [{"stream": "a", "index": 1}]},
+            {"a": [{"stream": "a", "index": 3}]},
+            1,
+            None,
+        )
+
+
+def test_event_and_dedup(cfg):
+    from axicon.video_io import Frame
+    from axicon.video_state import Events
+
+    state = Events(cfg.video, "a")
+    for i in range(4):
+        assert not state.update(Frame("a", i, i / 10, None, i, "0.1", 10), "active")
+    assert state.flush() == {"label": "active", "start": 0, "end": 0.3}
+
+
+def test_plugin_and_dedup(cfg, monkeypatch):
+    import sys
+
+    from axicon.video_io import Frame
+
+    def blocks(c, key, epoch):
+        for i in range(10):
+            yield Frame(key, i, i / 10, np.zeros((3, 32, 32), np.uint8), i, "1/10", 10)
+
+    monkeypatch.setattr(sys.modules[__name__], "blocks", blocks, raising=False)
+    cfg.video.deduplicate = True
+    for source in cfg.video.streams.values():
+        source.uri = "plugin:" + __name__ + ":blocks"
+    rows, stats = run(cfg)
+    assert len(rows) == 2
+    assert stats["streams"]["a"]["counts"]["duplicate"] == 9
+
+
+def test_package(cfg, tmp_path, monkeypatch):
+    from axicon.package import package
+
+    monkeypatch.chdir(tmp_path)
+    cfg.entrypoint = "demo:Model"
+    (tmp_path / "demo.py").write_text("class Model: pass")
+    package(cfg, "out", [])
+    assert "axicon-serving[video]" in (tmp_path / "out/requirements.txt").read_text()
+
+
+def test_paced_optimization_and_quality(cfg, tmp_path, monkeypatch):
+    import sys
+
+    def evaluate(stream, rows, labels):
+        return {"coverage": sum("index" in r for r in rows) / 4}
+
+    monkeypatch.setattr(sys.modules[__name__], "evaluate", evaluate, raising=False)
+    cfg.video.mode = "paced"
+    search = Search(
+        frames=4,
+        buffers=[2],
+        batches=[2],
+        repeats=1,
+        rates=[5, 10],
+        evaluator=__name__ + ":evaluate",
+        min_realtime=0.1,
+    )
+    asyncio.run(optimize_video(cfg, search, tmp_path / "release"))
+    rows = json.loads((tmp_path / "release/trials.json").read_text())
+    assert "quality gate" in rows[0]["rejected"]
+    assert rows[1]["quality"]["a"]["coverage"] == 1
+
+
+def test_report_escapes_plugin_errors(tmp_path):
+    from axicon.video_tune import report
+
+    report(tmp_path, [{"rejected": "<script>alert(1)</script>"}])
+    doc = (tmp_path / "report.html").read_text()
+    assert "<script>" not in doc and "&lt;script&gt;" in doc
