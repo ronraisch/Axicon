@@ -13,7 +13,10 @@ def main():
     p.add_argument("--config", default="axicon.yaml")
     commands = p.add_subparsers(required=True, dest="cmd")
     commands.add_parser("install-skill")
-    commands.add_parser("validate")
+    v = commands.add_parser("validate")
+    v.add_argument("--request", action="extend", nargs="+", default=[])
+    v.add_argument("--strict-fetch", action="store_true")
+    v.add_argument("--report")
     commands.add_parser("serve").add_argument("--host", default="127.0.0.1")
     d = commands.add_parser("deploy")
     d.add_argument("--image", required=True)
@@ -35,6 +38,7 @@ def main():
     pkg.add_argument("--include", action="append", default=[])
     crops = commands.add_parser("crops")
     crops.add_argument("--source", required=True)
+    crops.add_argument("--max-pixels", type=int)
     crops.add_argument("--host", default="127.0.0.1")
     crops.add_argument("--port", default=8081, type=int)
     a = p.parse_args()
@@ -58,7 +62,9 @@ def main():
         import uvicorn
         from .crops import crop_app
 
-        return uvicorn.run(crop_app(c, a.source), host=a.host, port=a.port)
+        return uvicorn.run(
+            crop_app(c, a.source, a.max_pixels), host=a.host, port=a.port
+        )
     if a.cmd == "package":
         from .package import package
 
@@ -81,6 +87,12 @@ def main():
 
         Engine(c).warm()
         print("Warmup OK")
+        if a.request or a.strict_fetch:
+            import asyncio
+            from .preflight import check
+
+            if not asyncio.run(check(c, a.request, a.strict_fetch, a.report)):
+                raise SystemExit(1)
     elif a.cmd == "deploy":
         print(render(c, a.image, a.secret, a.pvc, not a.no_monitor))
     else:
