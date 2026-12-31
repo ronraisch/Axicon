@@ -99,6 +99,9 @@ def video_app(c):
                 await asyncio.gather(job, return_exceptions=True)
 
     app = FastAPI(lifespan=lifespan)
+    from .dashboard import mount
+
+    mount(app, c, runner)
 
     @app.get("/live")
     async def live():
