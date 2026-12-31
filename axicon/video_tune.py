@@ -1,26 +1,27 @@
 """Constrained replay search. Never sample a live endpoint for tuning."""
 
-import html
 import itertools
 import json
 from pathlib import Path
 
 import numpy as np
 import yaml
+from jinja2 import Environment
+from pydantic import Field
 
 from . import Config, PositiveInt, Strict, load
-from .video_runtime import Runner
 from .video_io import resolve
+from .video_runtime import Runner
 
 
 class Search(Strict):
-    batches: list[PositiveInt] = []
-    buffers: list[PositiveInt] = []
-    decoders: list[str] = []
-    rates: list[float] = []
-    copies: list[PositiveInt] = [1]
-    threads: list[PositiveInt] = []
-    engines: list[str] = []
+    batches: list[PositiveInt] = Field(default_factory=list)
+    buffers: list[PositiveInt] = Field(default_factory=list)
+    decoders: list[str] = Field(default_factory=list)
+    rates: list[float] = Field(default_factory=list)
+    copies: list[PositiveInt] = Field(default_factory=lambda: [1])
+    threads: list[PositiveInt] = Field(default_factory=list)
+    engines: list[str] = Field(default_factory=list)
     repeats: PositiveInt = 2
     trials: PositiveInt = 24
     frames: PositiveInt = 120
@@ -132,28 +133,31 @@ async def assess(c, s, opts, gold, labels):
                 if (max(stamps) - min(stamps)) / stats["seconds"] < s.min_realtime:
                     raise ValueError("realtime gate")
         samples.append(stats["fps"])
-    return dict(
-        median_fps=float(np.median(samples)),
-        worst_p95_ms=worst,
-        streams=len(rows),
-        quality=scores,
-    )
+    return {
+        "median_fps": float(np.median(samples)),
+        "worst_p95_ms": worst,
+        "streams": len(rows),
+        "quality": scores,
+    }
 
 
 def report(d, rows):
     (d / "trials.json").write_text(json.dumps(rows, indent=2, allow_nan=False))
     fields = list(dict.fromkeys(k for r in rows for k in r))
-    body = "".join("<th>" + html.escape(k) + "</th>" for k in fields)
-    for r in rows:
-        body += (
-            "<tr>"
-            + "".join("<td>" + html.escape(str(r.get(k, ""))) + "</td>" for k in fields)
-            + "</tr>"
-        )
+    template = Environment(autoescape=True).from_string("""
+<!doctype html><meta charset="utf-8"><title>Axicon video</title>
+<style>body{font:16px system-ui;margin:4%;color:#153147}table{border-collapse:collapse}
+th{background:#153147;color:white}td,th{padding:10px;text-align:left}
+tr:nth-child(even){background:#dfefec}.failed{color:#982a18}</style>
+<h1>Video replay trials</h1>
+<p>Aggregate frames per second and worst per-stream P95 after decode.
+Rejected trials include the gate that failed.</p>
+<table><thead><tr>{% for k in fields %}<th>{{ k }}</th>{% endfor %}</tr></thead>
+<tbody>{% for row in rows %}<tr class="{{ 'failed' if 'rejected' in row else '' }}">
+{% for k in fields %}<td>{{ row.get(k, '') }}</td>{% endfor %}
+</tr>{% endfor %}</tbody></table>""")
     (d / "report.html").write_text(
-        "<!doctype html><meta charset=utf-8><title>Axicon video</title><style>body{font:16px system-ui;margin:4%;color:#153147}table{border-collapse:collapse}th{background:#153147;color:white}td,th{padding:10px;text-align:left}tr:nth-child(even){background:#dfefec}</style><h1>Video replay trials</h1><p>Aggregate frames per second and worst per-stream P95 after decode. Rejected trials include the gate that failed.</p><table><tr>"
-        + body
-        + "</table>"
+        template.render(fields=fields, rows=rows), encoding="utf8"
     )
 
 
@@ -170,15 +174,15 @@ async def optimize_video(c, s, dest):
     d = Path(dest)
     d.mkdir(parents=True, exist_ok=False)
     gold = await reference(c, s)
-    axes = dict(
-        batch=s.batches or sorted({1, c.batch}),
-        buffer=s.buffers or sorted({2, v.buffer}),
-        decoder=s.decoders or [v.decoder],
-        rate=s.rates or [None],
-        copies=s.copies,
-        threads=s.threads or [v.decode_threads],
-        engine=s.engines or [c.engine],
-    )
+    axes = {
+        "batch": s.batches or sorted({1, c.batch}),
+        "buffer": s.buffers or sorted({2, v.buffer}),
+        "decoder": s.decoders or [v.decoder],
+        "rate": s.rates or [None],
+        "copies": s.copies,
+        "threads": s.threads or [v.decode_threads],
+        "engine": s.engines or [c.engine],
+    }
     rows = []
     choices = []
     for vals in itertools.islice(itertools.product(*axes.values()), s.trials):
@@ -196,7 +200,7 @@ async def optimize_video(c, s, dest):
                 else (row["median_fps"], -row["worst_p95_ms"])
             )
             choices.append((score, opts))
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - isolate failed model plugins per trial
             row["rejected"] = (
                 str(exc)
                 if type(exc) is ValueError and "://" not in str(exc)
@@ -226,4 +230,8 @@ async def optimize_video(c, s, dest):
     (d / "axicon.yaml").write_text(
         yaml.safe_dump(winner.model_dump(mode="json", exclude_none=True))
     )
-    print(json.dumps(dict(selected=opts, holdout_checked=bool(s.holdout), mode=v.mode)))
+    print(
+        json.dumps(
+            {"selected": opts, "holdout_checked": bool(s.holdout), "mode": v.mode}
+        )
+    )
