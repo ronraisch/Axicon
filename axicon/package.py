@@ -34,7 +34,7 @@ def package(c, destination, extra):
     deps = requirements.read_text() if requirements.exists() else ""
     extras = {"torch": "torch", "compile": "torch", "onnx": "cpu", "triton": "triton"}
     extra_spec = "[" + extras[c.engine] + "]" if c.engine in extras else ""
-    (d / "requirements.txt").write_text(deps + f"\naxicon-serving{extra_spec}==0.1.0\n")
+    (d / "requirements.txt").write_text(deps + f"\naxicon-serving{extra_spec}==0.2.0\n")
     (d / "Containerfile").write_text("""ARG BASE=python:3.12-slim
 FROM ${BASE}
 WORKDIR /app
