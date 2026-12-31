@@ -1,0 +1,19 @@
+{
+  "stage": "integration",
+  "component": "detector",
+  "version": "1",
+  "commit": "local",
+  "task": "detection",
+  "passed": true,
+  "min_rate": 0,
+  "max_p95_ms": null,
+  "samples": 2,
+  "suite_sha256": "29ee1804245575350197611c53ac1f0fecf20190070eefec709243276a429954",
+  "research_per_s": 1.9676575750471479,
+  "research_p95_ms": 591.3961382495472,
+  "weights_sha256": "d8d6b9ee57d4d0ed2b1f305163624712a0532cb7bce0c747317984fc5457440d",
+  "service_per_s": 1.156320971587806,
+  "service_p95_ms": 1124.2376378992046,
+  "measurement": "in-process HTTP including pixel reads",
+  "matched": 2
+}
