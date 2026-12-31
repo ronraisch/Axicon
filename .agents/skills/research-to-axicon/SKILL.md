@@ -9,6 +9,12 @@ Start with `axicon guide migrate`. Read only the relevant route below. Use `axic
 
 Work in the research repository. Preserve the research tree and uncommitted changes. Build an isolated inference/ subtree and run Axicon from there. Keep the source paths, selected checkpoint hash, preprocessing constants, decision record and reproducible commands in inference/HANDOFF.md.
 
+## Prepare the Studio Ship button
+
+For repeatable work, create a reviewed ship.yaml beside the research project in the private Studio workspace. Start from examples/ship/ship.yaml in the SDK. Set name, source, weights and task with paths relative to the profile. For a prompt notebook capture the zero-based prediction cell in cell, and only necessary, ordered setup indices in reference_cells. Confirm the image passed to set_image is the intended pixel boundary. Never include installs, downloads, unrelated cells or training. Do not change checkpoint, variant or device without explicit agreement. For other supported conversions use suite pointing to independent fixtures instead of reference_cells. Point catalog and answers to the approved bindings to generate a service repository. Do not commit shipments/, secrets or weights to the research repo.
+
+Show the researcher which code will run. Studio → Ship → Ship this model runs locally, starts a preview for images, gates release on replay, and prepares stage manifests when configured. Verify matched samples, timing scope, dashboard and the operational commit. Keep cluster rollout separate. A smoke test on one sample is insufficient release evidence.
+
 ## Reconstruct the baseline before refactoring
 
 1. Inspect repository guidance, tracked files, lock files, eval and predict commands, experiment configs and notebook cells. Trace the last validated evaluation from raw pixels to public results. Identify EMA vs raw weights, architecture flags, label order, thresholding, resize/letterbox transform, pixel range, dtype, band order, valid masks, coordinate frame, NMS and inverse transform. Resolve conflicts from saved evaluation artifacts. Never infer normalization from bit depth alone.
