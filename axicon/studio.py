@@ -330,4 +330,190 @@ def build(root, monitor=None):
             live = gr.JSON(label="Live status · rolling sample")
             gr.Button("Refresh").click(refresh, None, live)
             gr.Timer(3, active=bool(monitor)).tick(refresh, None, live)
+        with gr.Tab("06   Vision tasks"):
+            gr.Markdown(
+                "### Convert a reviewed repository or installed builder\nInstall the research package in the Studio environment first. A package build executes project code. Use the shared dimensions, target device and service folder from Import."
+            )
+            task = gr.Radio(
+                ["detection", "segmentation", "dense", "tracking"],
+                value="detection",
+                label="Task",
+            )
+            source = gr.Textbox(
+                label="Reviewed repository, notebook or torchvision module:factory"
+            )
+            cell = gr.Textbox(label="Notebook cell index · optional, starts at zero")
+            file = gr.Textbox(label="Checkpoint path under workspace")
+            variant = gr.Textbox(label="Registry variant if ambiguous")
+            threshold = gr.Slider(0, 1, value=0.5, label="Detection threshold")
+            service = gr.Textbox(label="Unique service name", value="vision")
+            go = gr.Button("Convert inference package", variant="primary")
+            converted = gr.JSON(label="Frozen inference contract")
+
+            def invoke(cwd, args):
+                result = subprocess.run(
+                    ["axicon", *args],
+                    cwd=cwd,
+                    capture_output=True,
+                    text=True,
+                    timeout=7200,
+                )
+                if result.returncode:
+                    raise gr.Error(result.stderr[-1000:])
+                return json.loads(result.stdout)
+
+            def adapt(
+                task,
+                source,
+                file,
+                variant,
+                threshold,
+                service,
+                h,
+                w,
+                device,
+                project,
+                cell,
+            ):
+                package = source if ":" in source else str(local(root, source))
+                args = [
+                    "convert",
+                    package,
+                    str(local(root, file)),
+                    str(local(root, project)),
+                    "--task",
+                    task,
+                    "--size",
+                    str(int(h)),
+                    str(int(w)),
+                    "--threshold",
+                    str(threshold),
+                    "--name",
+                    service,
+                    "--device",
+                    device,
+                    "--batch",
+                    "1",
+                ]
+                if cell.strip():
+                    args.extend(["--cell", str(int(cell))])
+                if variant:
+                    args.extend(["--variant", variant])
+                return invoke(root, args)
+
+            go.click(
+                adapt,
+                [
+                    task,
+                    source,
+                    file,
+                    variant,
+                    threshold,
+                    service,
+                    h,
+                    w,
+                    device,
+                    project,
+                    cell,
+                ],
+                converted,
+                api_name="convert_task",
+            )
+            suite = gr.Textbox(label="Frozen upstream suite directory")
+            stage = gr.Radio(
+                ["integration", "production"],
+                value="integration",
+                label="Local comparison label",
+            )
+            go_test = gr.Button("Replay and compare")
+            check = gr.JSON()
+            go_test.click(
+                lambda project, suite, stage: invoke(
+                    local(root, project),
+                    ["certify", str(local(root, suite)), "--stage", stage],
+                ),
+                [project, suite, stage],
+                check,
+            )
+        with gr.Tab("07   הפעלה"):
+            from .organization import QUESTIONS, read, contract, resolve
+            from . import Config
+
+            gr.Markdown(
+                "### בחירת שירותים מהקטלוג הארגוני\nהבחירה חלה על תיקיית השירות ממסך Import. אין להזין סיסמאות או מפתחות. שירות חדש נרשם פעם אחת בקטלוג באמצעות הפניה ל־Secret."
+            )
+            catalog_path = gr.Textbox(label="קטלוג ארגוני", value="catalog.yaml")
+            refresh_catalog = gr.Button("טעינת קטלוג")
+            selectors = [
+                gr.Dropdown(label=k, choices=[])
+                for k in [
+                    "צוות אחראי",
+                    "סביבות OpenShift",
+                    "מקור פיקסלים",
+                    "RabbitMQ",
+                    "תקציב כולל",
+                    "יעד קצב והשהיה",
+                    "סף איכות",
+                ]
+            ]
+
+            def options(path):
+                cat = read(local(root, path))
+                return [
+                    gr.Dropdown(
+                        choices=[(x["label"], k) for k, x in cat[g].items()], value=None
+                    )
+                    for g in QUESTIONS.values()
+                ]
+
+            refresh_catalog.click(options, catalog_path, selectors, api_name="catalog")
+            layout = gr.Radio(
+                ["standalone", "submodule"], label="מבנה הרפו", value="standalone"
+            )
+            dash = gr.Radio(
+                ["enabled", "internal"],
+                label="אתר OpenShift או גישה פנימית",
+                value="enabled",
+            )
+            dest = gr.Textbox(label="תיקייה חדשה לרכיב המבצעי", value="operational")
+            remote = gr.Textbox(label="כתובת Git ללא פרטי התחברות, חובה עבור submodule")
+            preview = gr.Button("הצגת חוזי אינטגרציה")
+            commit = gr.Button("יצירת רפו מקומי וקובצי CI", variant="primary")
+            result = gr.JSON(label="תוצאה")
+            fields = [project, catalog_path, layout, dash, dest, remote, *selectors]
+
+            def onboard(save, project, path, layout, dash, dest, remote, *values):
+                import tempfile
+
+                folder = local(root, project)
+                catalog = local(root, path)
+                answers = dict(
+                    zip(QUESTIONS, values, strict=True), layout=layout, dashboard=dash
+                )
+                if not save:
+                    plans = resolve(
+                        Config.model_validate(read(folder / "axicon.yaml")),
+                        read(catalog),
+                        answers,
+                    )
+                    return {k: contract(v) for k, v in plans.items()}
+                with tempfile.TemporaryDirectory() as td:
+                    f = Path(td) / "answers.json"
+                    f.write_text(json.dumps(answers))
+                    return invoke(
+                        folder,
+                        [
+                            "commission",
+                            "--catalog",
+                            str(catalog),
+                            "--answers",
+                            str(f),
+                            "--destination",
+                            str(local(root, dest)),
+                        ]
+                        + (["--remote", remote] if remote else []),
+                    )
+
+            preview.click(lambda *args: onboard(False, *args), fields, result)
+            commit.click(lambda *args: onboard(True, *args), fields, result)
     return ui
