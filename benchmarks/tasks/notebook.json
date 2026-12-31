@@ -1,0 +1,19 @@
+{
+  "stage": "production",
+  "component": "sam-demo",
+  "version": "1",
+  "commit": "local",
+  "task": "segmentation",
+  "passed": true,
+  "min_rate": 0,
+  "max_p95_ms": 120000.0,
+  "samples": 2,
+  "suite_sha256": "e96f83a3f9eff601de1150b5fae961e942e69c37f9c9d5300260184b6cd33ca7",
+  "research_per_s": 0.04870817168881966,
+  "research_p95_ms": 21045.615976849876,
+  "weights_sha256": "ec2df62732614e57411cdcf32a23ffdf28910380d03139ee0f4fcbe91eb8c912",
+  "service_per_s": 0.04698306805259181,
+  "service_p95_ms": 21931.331557101657,
+  "measurement": "in-process HTTP including pixel reads",
+  "matched": 2
+}
