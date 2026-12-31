@@ -8,6 +8,11 @@ from .hardware import gpu_info, threads
 class Engine:
     def __init__(self, c):
         self.c = c
+        if c.native:
+            from .native import NativeModel
+
+            self.model = NativeModel(c)
+            return
         self.model = load(c.entrypoint)()
         if c.precision != "fp32" and (
             c.engine not in ("torch", "compile") or c.device != "cuda"
@@ -46,6 +51,8 @@ class Engine:
 
     def run(self, x):
         c = self.c
+        if c.native:
+            return self.model.infer(x)
         match c.engine:
             case "python":
                 out = self.model.predict_batch(x)
@@ -131,6 +138,8 @@ class Engine:
 
     def warm(self):
         c = self.c
+        if c.native:
+            return self.model.warm()
         t = Tile(np.zeros((len(c.bands), *c.size), c.dtype), np.ones(c.size, bool))
         x = self.model.preprocess(t)
         for n in {1, c.batch}:
