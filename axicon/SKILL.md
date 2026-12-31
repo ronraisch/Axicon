@@ -1,6 +1,6 @@
 ---
 name: research-to-axicon
-description: Extract a minimal reproducible Axicon inference service from research scripts, training repos and notebooks. Use for model handoff, serving, optimization and OpenShift packaging.
+description: Extract a minimal reproducible Axicon image or video inference service from research scripts, training repos and notebooks. Use for model handoff, serving, optimization and OpenShift packaging.
 ---
 
 # Research to Axicon
@@ -25,3 +25,12 @@ Work in the research repository. Preserve the research tree and uncommitted chan
 
 ## Pixel API acceptance
 For each HTTP source supply a representative full model window, using immutable metadata and the exact channel order. Run axicon validate with repeated --request sample.json arguments, --report fetch.json and --strict-fetch. If the response indicates an explicit size failure, set fetch.<source>.split_at_pixels conservatively and verify again. Investigate ambiguous failures before adopting a threshold. Never shrink the inference input, change the original offset or perform inference per fragment. Keep the full-model parity gate.
+
+## Video migration
+Identify whether the research pipeline consumes independent frames, temporal clips, per-camera state or events. Inspect PTS and source clock, RGB/BGR, VFR, rotation, crop/resize, temporal stride, skipped frames and end-of-stream behavior. Record a baseline on trusted recordings with no network writes. Use axicon init inference --video and the matching --backend only when the destination is new. For video use the following steps instead of raster fixtures and pixel preflight.
+
+- Use env://CAMERA_1 and env://CAMERA_2, never credential-bearing URLs. Prefer PyAV/FFmpeg or compatible TorchCodec builds, trackers and supervision over hand-written codecs or association. For custom streams implement a trusted plugin yielding Frame. Record the coordinate mapping to the original frame. Preserve exact clocks and independently reset state after discontinuities. A model consuming a window receives sampled frames. Confirm whether that matches training.
+- Use VisionModel or StatefulVideoModel.create_state and consume. Keep model weights shared, mutable context per stream. Compare ordered per-stream results, including identical input from two cameras, gaps, empty windows, object crossings, drop behavior, EOF flush and reconnect. Test checkpoints with different stream IDs. Treat built-in tracker IDs as session-local. Avoid changing tracking thresholds to hide extraction errors.
+- Generate a replay config, search.yaml and holdout.yaml. Run axicon validate, axicon video --output baseline.jsonl, axicon optimize-video --search search.yaml. For independent quality labels implement evaluator(stream_id, rows, labels_path). Include meaningful support and normalized higher-is-better metrics, reject absent strata, enforce max_drop. For sampling compare against full-frame processing. Never present output equality as measured task accuracy.
+- Measure cold start and steady state separately. Run offline throughput first and paced stream-count sweeps second. Require P95, drop rates, per-camera coverage and held-out quality, then test a real transport on the target host. State the tested maximum and input duration. Never extrapolate from CPU to GPU or replicas of one file to independent field cameras.
+- Isolate the release context with axicon --config video-release/axicon.yaml package --include helper.py as needed. Pin the matching TorchCodec and PyTorch pair. Include connector dependencies selected at runtime. Build one live shard per camera set and keep writeable state separate from input media. Review dashboard, /status and /metrics without exposing pixels or secrets. Never deploy a replay profile as live without explicit policy and hardware validation.
