@@ -10,6 +10,12 @@ Python 3.12+  ·  NumPy  ·  PyTorch  ·  ONNX Runtime  ·  Triton gRPC  ·  Ear
 
 > **Working with a coding agent?** Start with [AGENTS.md](AGENTS.md) in the SDK. In a separate research repo run `axicon guide migrate`. The installed guide also works offline. Ask for just one task or the exact JSON Schema.
 
+## Ship this model
+
+[Try the original SAM notebook](examples/ship/README.md) in **Studio → Ship**. An agent prepares a reviewed profile once. One click runs the selected research cells, builds a package, starts a local API and checks its output against the original. With organizational bindings it also generates a separate Git repository, two contracts, GitLab CI and OpenShift manifests for review.
+
+The preview runs on loopback. Remote rollout stays behind the existing CI approvals.
+
 ## Run your first tile
 
 In a Python virtual environment, from this checkout, use a fresh directory name.
