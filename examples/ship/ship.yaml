@@ -1,0 +1,13 @@
+name: road-mask
+source: research/notebooks/predictor_example.ipynb
+weights: sam_vit_b_01ec64.pth
+task: segmentation
+cell: 41
+variant: vit_b
+reference_cells: [10, 13, 17, 19, 40]
+replace_literals:
+  sam_vit_h_4b8939.pth: sam_vit_b_01ec64.pth
+  vit_h: vit_b
+  cuda: cpu
+catalog: catalog.yaml
+answers: answers.yaml
