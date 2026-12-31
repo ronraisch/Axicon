@@ -1,0 +1,54 @@
+[
+  {
+    "batch": 4,
+    "buffer": 4,
+    "decoder": "auto",
+    "rate": null,
+    "copies": 1,
+    "threads": 1,
+    "engine": "python",
+    "median_fps": 12.102737886166194,
+    "worst_p95_ms": 11.11555844800022,
+    "streams": 1,
+    "quality": {}
+  },
+  {
+    "batch": 4,
+    "buffer": 4,
+    "decoder": "auto",
+    "rate": null,
+    "copies": 2,
+    "threads": 1,
+    "engine": "python",
+    "median_fps": 24.246062877227814,
+    "worst_p95_ms": 27.437152996935755,
+    "streams": 2,
+    "quality": {}
+  },
+  {
+    "batch": 4,
+    "buffer": 4,
+    "decoder": "auto",
+    "rate": null,
+    "copies": 4,
+    "threads": 1,
+    "engine": "python",
+    "median_fps": 48.27691958691099,
+    "worst_p95_ms": 81.07143859815537,
+    "streams": 4,
+    "quality": {}
+  },
+  {
+    "batch": 4,
+    "buffer": 4,
+    "decoder": "auto",
+    "rate": null,
+    "copies": 8,
+    "threads": 1,
+    "engine": "python",
+    "median_fps": 93.92812925445529,
+    "worst_p95_ms": 157.9054352030652,
+    "streams": 8,
+    "quality": {}
+  }
+]
