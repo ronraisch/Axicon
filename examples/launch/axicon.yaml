@@ -1,0 +1,15 @@
+name: launch-cars
+version: "1"
+entrypoint: algorithm:Lime
+sources: {}
+size: [720,720]
+dtype: uint8
+bands: [1,2,3]
+batch: 8
+wait_ms: 4
+video:
+  streams:
+    camera1: {uri: 'env://CAMERA_1'}
+  mode: offline
+  policy: process_all
+  buffer: 4
