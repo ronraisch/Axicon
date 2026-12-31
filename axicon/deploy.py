@@ -25,7 +25,9 @@ def resources(c, image, secret=None, pvc=None, monitor=True):
     limits = dict(c.resources)
     if c.device == "cuda" and c.engine != "triton":
         limits["nvidia.com/gpu"] = "1"
-    if c.amqp and not secret:
+    if (
+        c.amqp or (c.video and (c.video.sink or "").startswith("rabbit:"))
+    ) and not secret:
         raise ValueError("AMQP_URL Secret required")
     container = dict(
         name="worker",
@@ -51,18 +53,36 @@ def resources(c, image, secret=None, pvc=None, monitor=True):
         containers=[container],
         volumes=[dict(name="tmp", emptyDir={})],
     )
+    if c.video and c.video.checkpoint_dir:
+        if not pvc or not c.video.checkpoint_dir.startswith("/data/"):
+            raise ValueError("mount a dedicated state PVC and use /data/<dir>")
     if pvc:
         pod["volumes"].append(
-            dict(name="data", persistentVolumeClaim=dict(claimName=pvc, readOnly=True))
+            dict(
+                name="data",
+                persistentVolumeClaim=dict(
+                    claimName=pvc,
+                    readOnly=not bool(
+                        c.video and (c.video.checkpoint_dir or c.video.clips_dir)
+                    ),
+                ),
+            )
         )
         container["volumeMounts"].append(
-            dict(name="data", mountPath="/data", readOnly=True)
+            dict(
+                name="data",
+                mountPath="/data",
+                readOnly=not bool(
+                    c.video and (c.video.checkpoint_dir or c.video.clips_dir)
+                ),
+            )
         )
     selector = dict(matchLabels=labels.copy())
     yield obj(
         "Deployment",
         dict(
             replicas=1,
+            **({"strategy": {"type": "Recreate"}} if c.video else {}),
             selector=selector,
             template=dict(metadata=dict(labels=labels.copy()), spec=pod),
         ),
@@ -95,9 +115,39 @@ def resources(c, image, secret=None, pvc=None, monitor=True):
         api,
     )
     scope = 'axicon_component="' + name + '",namespace="$namespace"'
+    video_panels = [
+        (
+            "Decoded and inferred FPS",
+            'sum by (stream,event)(rate(axicon_video_frames_total{@,event=~"decoded|inferred"}[1m]))',
+        ),
+        (
+            "Drops, reconnects and late frames",
+            'sum by (stream,event)(rate(axicon_video_frames_total{@,event!~"decoded|inferred"}[1m]))',
+        ),
+        (
+            "Post-decode P95 (s)",
+            "histogram_quantile(0.95,sum by (le,stream)(rate(axicon_video_latency_seconds_bucket{@}[1m])))",
+        ),
+        (
+            "Last frame age (s)",
+            'time() - axicon_video_status{@,measure="last_frame_unix"}',
+        ),
+        (
+            "Stream health",
+            'axicon_video_status{@,measure=~"active|buffer|realtime_factor"}',
+        ),
+        ("Picture quality", 'axicon_video_status{@,measure=~"brightness|motion|blur"}'),
+        ("Serialized state (bytes)", 'axicon_video_status{@,measure="state_bytes"}'),
+        (
+            "Inference batch size",
+            "sum(rate(axicon_batch_sum{@}[1m])) / sum(rate(axicon_batch_count{@}[1m]))",
+        ),
+    ]
     panels = []
     for i, (title, expr) in enumerate(
-        [
+        video_panels
+        if c.video
+        else [
             (
                 "Requests / second",
                 "sum by (status,transport)(rate(axicon_requests_total{@}[5m]))",
@@ -149,7 +199,7 @@ def resources(c, image, secret=None, pvc=None, monitor=True):
     cm["metadata"]["labels"]["grafana_dashboard"] = "1"
     cm["data"] = {name + ".json": json.dumps(dash)}
     yield cm
-    yield obj(
+    rules = obj(
         "PrometheusRule",
         dict(
             groups=[
@@ -178,6 +228,17 @@ def resources(c, image, secret=None, pvc=None, monitor=True):
         ),
         api,
     )
+
+    if c.video:
+        rules["spec"]["groups"][0]["rules"][0] = dict(
+            alert="AxiconStreamStale",
+            expr='time() - axicon_video_status{axicon_component="'
+            + name
+            + '",measure="last_frame_unix"} > '
+            + str(c.video.stale_seconds),
+            labels={"severity": "warning"},
+        )
+    yield rules
 
 
 def render(*args):
