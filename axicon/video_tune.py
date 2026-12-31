@@ -1,6 +1,6 @@
 """Constrained replay search. Never sample a live endpoint for tuning."""
 
-import itertools
+import math
 import json
 from pathlib import Path
 
@@ -29,6 +29,7 @@ class Search(Strict):
     labels: str | None = None
     holdout: str | None = None
     holdout_labels: str | None = None
+    seed: int = 42
     min_realtime: float = 0.95
 
 
@@ -185,15 +186,31 @@ async def optimize_video(c, s, dest):
     }
     rows = []
     choices = []
-    for vals in itertools.islice(itertools.product(*axes.values()), s.trials):
-        opts = dict(zip(axes, vals))
+    import optuna
+
+    total = math.prod(map(len, axes.values()))
+    grid = total <= s.trials
+    sampler = (
+        optuna.samplers.GridSampler(axes, seed=s.seed)
+        if grid
+        else optuna.samplers.TPESampler(seed=s.seed, n_startup_trials=min(5, s.trials))
+    )
+    study = optuna.create_study(direction="maximize", sampler=sampler)
+
+    def trial_run(trial):
+        opts = {k: trial.suggest_categorical(k, v) for k, v in axes.items()}
         row = opts.copy()
+        row.update(device=c.device, trial=trial.number)
         try:
             if opts["batch"] > c.capacity or (
                 opts["engine"] == "triton" and opts["batch"] != 1
             ):
                 raise ValueError("invalid batch")
-            row.update(await assess(c, s, opts, gold, s.labels))
+            row.update(
+                asyncio.run_coroutine_threadsafe(
+                    assess(c, s, opts, gold, s.labels), loop
+                ).result()
+            )
             score = (
                 (row["streams"], -row["worst_p95_ms"])
                 if v.mode == "paced"
@@ -207,7 +224,22 @@ async def optimize_video(c, s, dest):
                 else type(exc).__name__
             )
         rows.append(row)
-        report(d, rows)
+        report(
+            d, sorted(rows, key=lambda r: tuple(v.index(r[k]) for k, v in axes.items()))
+        )
+        if "rejected" in row:
+            raise optuna.TrialPruned()
+        return (
+            row["streams"] - row["worst_p95_ms"] / (1 + v.latency_ms)
+            if v.mode == "paced"
+            else row["median_fps"]
+        )
+
+    # Optuna's synchronous objective runs in a worker. Replay on this event loop.
+    import asyncio
+
+    loop = asyncio.get_running_loop()
+    await asyncio.to_thread(study.optimize, trial_run, n_trials=min(s.trials, total))
     if not choices:
         raise ValueError("no passing trial")
     opts = max(choices, key=lambda x: x[0])[1]
@@ -229,6 +261,23 @@ async def optimize_video(c, s, dest):
     winner.video.checkpoint_dir = v.checkpoint_dir
     (d / "axicon.yaml").write_text(
         yaml.safe_dump(winner.model_dump(mode="json", exclude_none=True))
+    )
+    from .lab import provenance, record
+
+    evidence = json.loads((d / "holdout.json").read_text()) if s.holdout else {}
+    record(
+        d,
+        dict(
+            name=c.name,
+            status="Holdout passed" if s.holdout else "Replay only",
+            selected=opts,
+            holdout=evidence,
+            environment=provenance(
+                c, [c.weights, c.entrypoint.split(":")[0] + ".py", d / "axicon.yaml"]
+            ),
+            seed=s.seed,
+        ),
+        rows,
     )
     print(
         json.dumps(
