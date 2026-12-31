@@ -28,12 +28,12 @@ def tracks(engine, frame, rows):
     )
     out = engine.update(detections, frame=frame.rgb(), timestamp=frame.timestamp)
     return [
-        dict(
-            track_id=int(out.tracker_id[i]),
-            xyxy=box.tolist(),
-            class_id=int(out.class_id[i]),
-            score=float(out.confidence[i]),
-        )
+        {
+            "track_id": int(out.tracker_id[i]),
+            "xyxy": box.tolist(),
+            "class_id": int(out.class_id[i]),
+            "score": float(out.confidence[i]),
+        }
         for i, box in enumerate(out.xyxy)
     ]
 
@@ -105,7 +105,7 @@ class Events:
             while self.ring and f.timestamp - self.ring[0].timestamp > v.pre_seconds:
                 self.ring.popleft()
             if not self.open:
-                self.open = dict(label=tag, start=f.timestamp)
+                self.open = {"label": tag, "start": f.timestamp}
                 self.pending = (
                     list(self.ring)[-(v.clip_frames - 1) :] if v.clip_frames > 1 else []
                 )
@@ -150,7 +150,7 @@ class Session:
         tmp = self.path.with_suffix(".tmp")
         tmp.write_text(
             json.dumps(
-                dict(version=self.c.version, wall=time.time(), state=self.state),
+                {"version": self.c.version, "wall": time.time(), "state": self.state},
                 allow_nan=False,
             )
         )
