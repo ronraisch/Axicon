@@ -36,6 +36,7 @@ class Request(Strict):
 
 
 class FetchPolicy(Strict):
+    max_concurrency: int = Field(4, ge=1, le=100)
     split_at_pixels: int | None = Field(None, ge=2)
     max_depth: int = Field(8, ge=0, le=24)
     max_requests: PositiveInt = 256
