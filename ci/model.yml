@@ -2,12 +2,12 @@
 axicon-release:
   stage: build
   script:
-    - axicon validate
+    - axicon validate --request request*.json --strict-fetch --report fetch.json
     - axicon optimize tune.npz holdout.npz
     - axicon --config release/axicon.yaml benchmark > pipeline.json
     - axicon --config release/axicon.yaml package
     - axicon --config release/axicon.yaml deploy --image "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA" --secret axicon-runtime > openshift.yaml
   artifacts:
     when: always
-    paths: [release/, pipeline.json, image/, openshift.yaml]
+    paths: [fetch.json, release/, pipeline.json, image/, openshift.yaml]
     expire_in: 7 days
