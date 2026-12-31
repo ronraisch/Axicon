@@ -34,7 +34,7 @@ def match(expected, actual, root):
             raise ValueError(f"{key} mismatch")
 
 
-def replay(c, root, cases):
+def replay(c, root, cases, endpoint=None):
     if c.video:
         from .video_runtime import Runner
         from . import Camera
@@ -63,7 +63,13 @@ def replay(c, root, cases):
     c.sources = {"local": str(root)}
     c.fetch = {}
     times = []
-    with TestClient(create_app(c), raise_server_exceptions=True) as client:
+    import httpx
+
+    with (
+        httpx.Client(base_url=endpoint, timeout=c.timeout + 15, trust_env=False)
+        if endpoint
+        else TestClient(create_app(c), raise_server_exceptions=True)
+    ) as client:
         for i, case in enumerate(cases):
             body = {**case["request"], "model_version": c.version, "request_id": str(i)}
             start = time.perf_counter()
@@ -74,11 +80,13 @@ def replay(c, root, cases):
     return (
         len(times) / sum(times),
         float(np.percentile(times, 95) * 1000),
-        "in-process HTTP including pixel reads",
+        "loopback HTTP including pixel reads"
+        if endpoint
+        else "in-process HTTP including pixel reads",
     )
 
 
-def certify(c, suite, stage, output, min_rate=0, p95=None):
+def certify(c, suite, stage, output, min_rate=0, p95=None, endpoint=None):
     from jinja2 import Environment
 
     d = Path(output) / stage
@@ -107,7 +115,7 @@ def certify(c, suite, stage, output, min_rate=0, p95=None):
         )
         if c.weights:
             summary["weights_sha256"] = digest(c.weights)
-        rate, latency, scope = replay(c.model_copy(deep=True), root, cases)
+        rate, latency, scope = replay(c.model_copy(deep=True), root, cases, endpoint)
         summary.update(
             service_per_s=rate,
             service_p95_ms=latency,
