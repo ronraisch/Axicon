@@ -96,7 +96,11 @@ def test_deploy(setup):
         == svc["spec"]["selector"]
         == sm["spec"]["selector"]["matchLabels"]
     )
-    assert len(json.loads(cm["data"]["brightness.json"])["panels"]) == 7
+    panels = json.loads(cm["data"]["brightness.json"])["panels"]
+    assert len(panels) == 9
+    assert {f"Stage P{q} (seconds)" for q in (50, 95, 99)} <= {
+        p["title"] for p in panels
+    }
     assert rule["kind"] == "PrometheusRule"
 
 
