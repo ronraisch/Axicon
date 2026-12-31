@@ -73,7 +73,7 @@ def init(path, backend):
     )
     (root / "request.json").write_text(r.model_dump_json(by_alias=True))
     (root / "requirements.txt").write_text(
-        "axicon-serving" + ("[torch]" if torch else "") + "==0.3.0\n"
+        "axicon-serving" + ("[torch]" if torch else "") + "==0.3.1\n"
     )
     (root / "Containerfile").write_text("""ARG BASE=python:3.12-slim
 FROM ${BASE}
