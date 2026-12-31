@@ -2,6 +2,8 @@ import asyncio
 import json
 import logging
 import os
+import time
+from collections import deque
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Response
@@ -25,6 +27,7 @@ from .fetch import FetchError
 class Runtime:
     def __init__(self, c):
         self.c = c
+        self.recent = deque(maxlen=256)
         self.queue = asyncio.Queue(c.capacity)
         self.slots = asyncio.Semaphore(c.capacity)
         self.registry = CollectorRegistry()
@@ -80,6 +83,17 @@ class Runtime:
     async def predict(self, r, transport):
         c = self.c
         status = "error"
+        code = 503
+        started = last = time.perf_counter()
+        step = "Validation"
+        spans = {}
+
+        def advance(name):
+            nonlocal step, last
+            now = time.perf_counter()
+            spans[step] = round((now - last) * 1000, 3)
+            step, last = name, now
+
         try:
             if (
                 r.model_version != c.version
@@ -107,12 +121,14 @@ class Runtime:
                     raise HTTPException(422, "prompt outside tile")
             if transport == "http" and self.slots.locked():
                 raise HTTPException(429, "busy")
+            advance("Admission")
             async with self.slots:
                 with (
                     self.busy.track_inprogress(),
                     self.stage.labels("total").time(),
                     span("total"),
                 ):
+                    advance("Image streamer")
                     with self.stage.labels("fetch").time(), span("fetch"):
                         second = None
                         if r.pair:
@@ -133,6 +149,7 @@ class Runtime:
                             tile = await asyncio.wait_for(
                                 self.pixels.read(r), c.timeout
                             )
+                    advance("Preprocessing")
                     with self.stage.labels("pre").time(), span("pre"):
                         x = await asyncio.to_thread(self.engine.model.preprocess, tile)
                         if c.native:
@@ -143,6 +160,7 @@ class Runtime:
                                 if second
                                 else None,
                             )
+                    advance("Queue + inference")
                     f = asyncio.get_running_loop().create_future()
                     await self.queue.put((x, f))
                     with (
@@ -150,12 +168,14 @@ class Runtime:
                         span("queue_and_infer"),
                     ):
                         out = await asyncio.wait_for(f, c.timeout)
+                    advance("Postprocessing")
                     with self.stage.labels("post").time(), span("post"):
                         result = await asyncio.to_thread(
                             self.engine.model.postprocess, out, tile
                         )
                     json.dumps(result, allow_nan=False)
                     status = "ok"
+                    code = 200
                     return {
                         **result,
                         "request_id": r.request_id,
@@ -166,19 +186,35 @@ class Runtime:
                         "frame": "tile_pixels",
                         "schema": 1,
                     }
-        except HTTPException:
+        except HTTPException as exc:
+            code = exc.status_code
             raise
         except FetchError as exc:
+            code = 504 if exc.reason == "deadline" else (503 if exc.retryable else 502)
             raise HTTPException(
-                504 if exc.reason == "deadline" else (503 if exc.retryable else 502),
+                code,
                 dict(stage="fetch", reason=exc.reason, retryable=exc.retryable),
             ) from None
         except TimeoutError:
+            code = 504
             raise HTTPException(504, "timeout") from None
         except Exception:
             logging.exception("prediction failed")
             raise HTTPException(503, "prediction failed") from None
         finally:
+            failed = step if status != "ok" else None
+            advance("Done")
+            self.recent.append(
+                {
+                    "time": int(time.time() * 1000),
+                    "id": r.request_id,
+                    "transport": transport,
+                    "code": code,
+                    "failed": failed,
+                    "ms": round((last - started) * 1000, 3),
+                    "spans": spans,
+                }
+            )
             self.count.labels(transport, status).inc()
 
     async def consume(self, msg):

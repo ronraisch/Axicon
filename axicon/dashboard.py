@@ -1,6 +1,7 @@
 """Self-contained operator site served by the worker under /dashboard only."""
 
 import os
+import time
 from secrets import compare_digest
 from fastapi import HTTPException, Depends
 from fastapi.security import HTTPBasic
@@ -57,20 +58,69 @@ article{padding-left:12px}article:nth-child(4){border:0;padding:0}strong{font-si
 #bars{min-height:0}#chart{height:180px}#stats small{font-size:12px}
 section{padding:19px 0}.title{gap:10px}#dist .line{grid-template-columns:104px 1fr 43px}
 }
+:root{--ink:#152238;--blue:#165acf;--sub:#596980;--rule:#dce3ec}
+body{background:#f5f7fa;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
+header{background:#14253c;color:white;border:0}.nav{min-height:52px}.nav small{color:#cbd6e6}.brand:after{content:"Service monitor";font-size:13px;font-weight:400;color:#cbd6e6;letter-spacing:0;border-left:1px solid #536379;padding-left:16px;margin-left:16px}
+#pause{background:transparent;border-color:#65768b;color:white}#pause:hover{background:#293b52}
+.title{padding:23px 0 18px}h1{font-size:27px;letter-spacing:-.75px}
+#summary{display:flex;align-items:center;gap:16px;padding:13px 18px;border-left:4px solid var(--accent);background:var(--wash);margin-bottom:16px}
+#health{font-size:16px;color:var(--accent)}#health:before{background:currentColor}#reason{flex:1}#go{font-weight:600;background:none;color:var(--accent);border:0}
+#workspace{background:white;border:1px solid var(--rule);border-radius:7px;overflow:hidden}
+#stats{border-top:0;padding:0;grid-template-columns:repeat(4,1fr)}
+#stats button{background:none;text-align:left;border:0;border-radius:0;padding:17px 22px;border-right:1px solid var(--rule);min-width:0}
+#stats button:last-child{border:0}#stats button strong.bad{color:#b33221!important}#stats button:hover,.pick:hover{background:#f3f7fd}
+#stats button[aria-pressed=true]{box-shadow:inset 0 -3px var(--blue);background:#f3f7ff}
+#stats button[aria-pressed=true] strong{color:var(--blue)}
+strong{font-size:29px;font-weight:600;letter-spacing:-1px;margin:4px 0}#stats small{display:block}
+.grid{gap:0;grid-template-columns:1.35fr 1fr}section{padding:21px 23px;border-bottom:0}
+.grid>section+section{border-left:1px solid var(--rule)}
+#bars .line{grid-template-columns:132px 1fr 82px}.track{height:7px}
+#queue{font-size:12px}#chart{height:194px}h2{font-size:16px}
+nav{display:flex;gap:20px;border-bottom:1px solid #ccd5e2;margin-top:14px}
+nav button{background:none;border:0;border-radius:0;padding:12px 2px;font-weight:600;color:var(--sub);font-size:14px}
+nav button[aria-selected=true]{box-shadow:inset 0 -2px var(--blue);color:var(--blue)}
+[hidden]{display:none!important}
+.panel{margin-top:15px;background:white;border:1px solid var(--rule);border-radius:6px;overflow:hidden}
+#filterbar{padding:12px 18px;border-bottom:1px solid var(--rule);flex-wrap:wrap}
+input,select{background:white;color:inherit;font:inherit;font-size:13px;padding:7px 9px;border:1px solid #becbdc;border-radius:4px;min-width:0}
+#records{display:grid;grid-template-columns:1.65fr 1fr}
+#list{max-height:327px;overflow:auto}#trace{background:#fafbfd;border-left:1px solid var(--rule);padding:16px 20px;min-width:0;overflow-wrap:anywhere}
+#trace p{font-size:13px;color:var(--sub)}#trace .line{min-height:28px;font-size:13px}
+.pick{font:13px ui-monospace,monospace;display:grid;width:100%;grid-template-columns:80px 1fr 78px 78px 94px;gap:8px;padding:11px 17px;text-align:left;border:0;border-radius:0;border-bottom:1px solid #e8edf4}
+.pick span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pick span:last-child{text-align:right}
+.pick.active{background:#e9f1ff;box-shadow:inset 3px 0 var(--blue)}.ok{color:#087553}
+.head{position:sticky;top:0;background:#f7f9fc;font:600 12px Arial;color:var(--sub)}
+#filterbar .tools{gap:7px}#scope{font-size:12px}#help{margin-top:6px}
+#trace h2{font-size:15px}#trace .line{grid-template-columns:125px 1fr 77px}
+@media(max-width:900px){
+#stats{grid-template-columns:1fr 1fr}#stats button{padding:13px;border-bottom:1px solid var(--rule)}
+#stats strong{font-size:23px}#stats small{font-size:12px}
+#records,.grid{display:block}.grid>section+section,#trace{border-left:none;border-top:1px solid var(--rule)}
+section{padding:16px}.title{padding:17px 0}#summary{flex-wrap:wrap;gap:7px;padding:11px}#reason{order:3;flex-basis:100%}
+#go{margin-left:auto}#list{max-height:214px}#trace{padding:14px}#filterbar .tools{width:100%}
+#filterbar input{width:55%}.pick{grid-template-columns:61px 1fr 53px 72px;padding:10px;font-size:12px;gap:4px}
+.pick span:nth-child(3){display:none}.brand:after{display:none}nav{gap:14px}nav button{font-size:13px}
+#bars .line,#trace .line{grid-template-columns:118px 1fr 76px}
+}
 </style></head><body>
 <header><div class="nav"><div class="brand"><svg width="24" height="18" viewBox="0 0 24 18" aria-hidden="true"><path d="M0 17L9 1H13L4 17ZM7 17L16 1H20L11 17ZM14 17L19 8L21 12L18 17Z" fill="currentColor"/></svg>Axicon</div>
 <div class="tools"><small id="clock">Connecting</small><button id="pause">Pause</button></div></div></header>
 <main>
-<div class="flex title"><div><h1 id="name">Service monitor</h1><div class="muted" id="context"></div></div><span id="health" role="status" class="bad">Connecting</span></div>
-<div id="stats"></div>
+<div class="flex title"><div><h1 id="name">Service monitor</h1><div id="context" class="muted"></div></div><small id="scope"></small></div>
+<div id="summary" role="status"><span id="health">Connecting</span><span id="reason"></span><button id="go" hidden></button></div>
+<div id="workspace"><div id="stats"></div>
 <div class="grid">
-<section><div class="flex"><h2>Throughput</h2><small id="unit"></small></div>
-<canvas id="chart" role="img" aria-label="Throughput over time"></canvas></section>
-<section><div class="flex"><h2>Processing time</h2><small>Mean per stage</small></div>
+<section><div class="flex"><h2 id="metric">Throughput</h2><small id="unit"></small></div>
+<canvas id="chart" role="img" aria-label="Metric history"></canvas></section>
+<section><div class="flex"><h2>Processing time</h2><small>Mean since startup</small></div>
 <div id="bars"></div><small id="queue"></small></section>
-<section><div class="flex"><h2 id="hist">Request latency</h2><small>Count by interval</small></div><div id="dist"></div></section>
-<section><div class="flex"><h2>Service details</h2></div><div id="links"></div></section>
-</div>
+</div></div>
+<nav aria-label="Investigate"><button id="activity" aria-selected="true">Requests</button><button id="latency">Latency distribution</button><button id="details">Service details</button></nav>
+<div id="activityPanel" class="panel">
+<div id="filterbar" class="flex"><small id="showing"></small><div class="tools"><input type="search" id="search" placeholder="Find request ID" aria-label="Search"><select id="filter" aria-label="Filter records"></select></div></div>
+<div id="records"><div id="list"></div><div id="trace"></div></div></div>
+<section class="panel" id="latencyPanel" hidden><div class="flex"><h2 id="hist"></h2><small>Count since startup</small></div><div id="dist"></div></section>
+<section class="panel" id="detailsPanel" hidden><h2>Service details</h2><div id="links"></div></section>
 <details id="help"><summary>Troubleshooting</summary><div id="tips"></div></details>
 <footer><span>One instance · Totals since startup · Refresh every 2 s</span><a href="/metrics">Prometheus metrics</a></footer>
 </main>
@@ -82,18 +132,20 @@ let prev=null,points=[],paused=false,pending=false,hover=null;
 function plot(){
  const a=el('chart'),w=a.clientWidth,h=a.clientHeight,c=a.getContext('2d'),ratio=devicePixelRatio;
  a.width=w*ratio;a.height=h*ratio;c.scale(ratio,ratio);c.font='12px Arial';c.fillStyle='#586575';
- const high=Math.max(1,...points.map(p=>p.rate)),step=10**Math.floor(Math.log10(high/4));
+ const high=Math.max(1,...points.map(p=>p[key]||0),key==="p95"?latest?.diagnosis.target||0:0),step=10**Math.floor(Math.log10(high/4));
  const max=4*step*Math.ceil(high/(4*step));
  const y=v=>h-29-v/max*(h-44),x=i=>37+i*(w-48)/Math.max(1,points.length-1);
  for(let j=0;j<=4;j++){const v=j*max/4;c.fillStyle='#586575';c.fillText(+v.toFixed(2),0,y(v)+4);c.fillStyle='#e2e7ee';c.fillRect(37,Math.round(y(v)),w-48,1)}
- if(points.length<2){c.fillStyle='#586575';c.textAlign='center';c.fillText('Waiting for throughput samples',w/2+12,h/2);return}
- c.beginPath();points.forEach((p,i)=>c.lineTo(x(i),y(p.rate)));c.strokeStyle='#245bd4';c.lineWidth=2;c.stroke();
- c.lineTo(w-11,y(0));c.lineTo(37,y(0));c.fillStyle='#245bd40d';c.fill();
+ if(points.length<2){c.fillStyle='#586575';c.textAlign='center';c.fillText('Waiting for samples',w/2+12,h/2);return}
+ if(key==='p95'&&latest.diagnosis.target){
+ const ty=y(latest.diagnosis.target);c.strokeStyle='#b06618';c.setLineDash([4,4]);c.beginPath();c.moveTo(37,ty);c.lineTo(w-11,ty);c.stroke();c.setLineDash([])}
+ c.beginPath();points.forEach((p,i)=>{if(p[key]!=null){if(points[i-1]?.[key]==null)c.moveTo(x(i),y(p[key]));else c.lineTo(x(i),y(p[key]))}});c.strokeStyle='#245bd4';c.lineWidth=2;c.stroke();
+
  c.fillStyle='#586575';const last=points.length-1,steps=Math.min(last,w>500?5:2);
  for(let j=0;j<=steps;j++){const i=Math.round(last*j/steps);c.textAlign=j===0?'left':j===steps?'right':'center';c.fillText(stamp(points[i].time),x(i),h-6)}
  let i=hover===null?last:Math.max(0,Math.min(last,Math.round((hover-37)*last/(w-48))));
- if(hover!==null){c.fillStyle='#596a81';c.fillRect(x(i),10,1,h-39);let left=Math.min(w-139,Math.max(0,x(i)-65));c.fillStyle='#192230';c.fillRect(left,0,139,24);c.textAlign='center';c.fillStyle='white';c.fillText(stamp(points[i].time)+'   '+points[i].rate.toFixed(2)+'/s',left+69,16)}
- c.fillStyle='#245bd4';c.beginPath();c.arc(x(i),y(points[i].rate),3,0,2*Math.PI);c.fill()
+ if(hover!==null){c.fillStyle='#596a81';c.fillRect(x(i),10,1,h-39);let left=Math.min(w-139,Math.max(0,x(i)-65));c.fillStyle='#192230';c.fillRect(left,0,139,24);c.textAlign='center';c.fillStyle='white';c.fillText(stamp(points[i].time)+'   '+(points[i][key]?.toFixed(2)??'—'),left+69,16)}
+ if(points[i][key]==null)return; c.fillStyle='#245bd4';c.beginPath();c.arc(x(i),y(points[i][key]),3,0,2*Math.PI);c.fill()
 }
 el('chart').onpointermove=e=>{hover=e.offsetX;plot()};
 el('chart').onpointerleave=()=>{hover=null;plot()};
@@ -102,18 +154,98 @@ function line(id,key,value,fraction,peak=false){
  if(fraction!=null){const track=add(row,'div','');track.className=peak?'track peak':'track';add(track,'div','').style.width=fraction*100+'%'}
  add(row,'bdi',value)
 }
+let latest=null,selected=null,key='rate',tab='activity',metrics=[];
+const ms=n=>n==null?'—':n.toFixed(2)+' ms';
+function switchTab(id){
+ tab=id;
+ for(const k of ['activity','latency','details']){
+  el(k+'Panel').hidden=k!==id;el(k).setAttribute('aria-selected',k===id)
+ }
+}
+for(const k of ['activity','latency','details'])el(k).onclick=()=>switchTab(k);
+function banner(state,reason){
+ const [fg,bg]=state==='Healthy'?['#08664c','#e0f4eb']:['Ready','Idle','Paused'].includes(state)?['#365273','#e4ecf5']:['Slow','Degraded'].includes(state)?['#92500a','#fff0d4']:['#a82b26','#fce4e4'];
+ el('summary').style.cssText='--accent:'+fg+';--wash:'+bg;
+ el('health').textContent=state;el('reason').textContent=reason;
+ const button=el('go');button.hidden=!latest||state==='Disconnected'||state==='Paused';
+ button.textContent=state==='Unavailable'?'Check service':latest?.video?'Inspect streams':state==='Slow'?'Inspect slow requests':latest?.diagnosis.failures?'Inspect failures':'Inspect requests';
+ button.onclick=()=>{
+  if(state==='Unavailable'){switchTab('details');el('help').open=true}
+  else{switchTab('activity');el('search').value='';el('list').scrollTop=0;el('filter').value=latest.video?'All':state==='Slow'?'Over target':latest.diagnosis.failures?'Failed':'All';selected=null;records()}
+  el(tab+'Panel').scrollIntoView({block:'nearest'})
+ }
+}
+function records(){
+ const d=latest;if(!d)return;
+ const video=d.video,filter=el('filter').value,query=el('search').value.toLowerCase();
+ let rows=video?Object.entries(d.streams).map(([id,v])=>({id,ms:v.p95_ms,failed:v.stale,counts:v.counts})):d.recent.slice().reverse();
+ rows=rows.filter(r=>r.id.toLowerCase().includes(query)&&(filter==='All'||(filter==='Over target'?!r.failed&&r.ms>d.diagnosis.target:r.failed)));
+ if(filter==='Over target')rows.sort((a,b)=>b.ms-a.ms);
+ const list=el('list'),trace=el('trace'),offset=list.scrollTop;
+ const id=r=>JSON.stringify([r.id,r.time,r.transport,r.ms]);
+ const focused=document.activeElement?.dataset.record;
+ let current=rows.find(r=>id(r)===selected)||rows[0];
+ el('showing').textContent=video?rows.length+' streams':rows.length+' of '+d.recent.length+' recent requests';
+ list.replaceChildren();trace.replaceChildren();
+ function row(cells,r){
+  const n=add(list,r?'button':'div','');n.className='pick'+(!r?' head':r===current?' active':'');
+  for(let val of cells)add(n,'span',val);
+  if(r){n.children[3].className=r.failed?'bad':'ok';n.dataset.record=id(r);
+   n.onclick=()=>{selected=id(r);records();trace.scrollIntoView({block:'nearest'})};
+   if(focused===id(r))n.focus({preventScroll:true})}
+ }
+ row(video?['Frames','Stream','Failed','Status','P95']:['Time','Request ID','Transport','Status','Duration']);
+ for(const r of rows)row(video?[r.counts.inferred||0,r.id,r.counts.failed||0,r.failed?'Stale':'Live',ms(r.ms)]:[stamp(r.time),r.id,r.transport,r.code,ms(r.ms)],r);
+ list.scrollTop=offset;
+ if(!current){add(trace,'small',rows.length?'Select a row':'No matching records');return}
+ const r=current;add(trace,'h2',r.id);
+ if(video){add(trace,'p',r.failed?'No recent frames. Check the source connection.':'Stream is receiving frames.');for(const [k,v] of Object.entries(r.counts))line('trace',k,v);return}
+ add(trace,'p',stamp(r.time)+' · '+r.transport+' · '+ms(r.ms));
+ if(r.failed){
+  add(trace,'b',r.failed+' failed ('+r.code+')').className='bad';
+  add(trace,'p',({'Validation':'Verify source, tile dimensions, prompts and model version.','Admission':'Check worker capacity and incoming concurrency.','Image streamer':'Check the image path, access permissions and upstream availability.','Queue + inference':'Check batch wait, accelerator load and model logs.'})[r.failed]||'Find this request ID in the worker logs.')
+ }
+ const max=Math.max(.001,...Object.values(r.spans));
+ for(const [k,v] of Object.entries(r.spans))line('trace',k,ms(v),v/max,v===max);
+}
+for(const k of ['search','filter'])el(k).oninput=()=>{selected=null;el('list').scrollTop=0;records()};
+function trend(){
+ const metric=metrics.find(m=>m[0]===key);if(!metric)return;
+ el('metric').textContent=metric[1];el('chart').setAttribute('aria-label',metric[1]+' history');
+ el('unit').textContent=metric[4]+' · '+(points.length>1?'last '+Math.round((points.at(-1).time-points[0].time)/1000)+' s':'live');
+ for(const b of el('stats').children)b.setAttribute('aria-pressed',b.dataset.key===key);
+ plot()
+}
 function render(d){
- const now=Date.now(),rate=prev&&prev.pod===d.pod&&d.count>=prev.count&&now>prev.time?(d.count-prev.count)*1000/(now-prev.time):null;
- if(rate===null)points=[];else points.push({rate,time:now});points=points.slice(-60);prev={...d,time:now};
+ const z=d.diagnosis,now=d.snapshot;
+ if(prev&&(prev.pod!==d.pod||d.count<prev.count||now-prev.snapshot>8000))prev=null;
+ const rate=prev&&now>prev.snapshot?(d.count-prev.count)*1000/(now-prev.snapshot):null;
+ if(!prev)points=[];
+ points.push({time:now,rate,p95:z.p95,errors:d.video?d.errors:z.failures,busy:d.busy});points=points.slice(-60);
+ prev=latest=d;
  el('name').textContent=d.component;document.title=d.component+' / Axicon';
  el('context').textContent=[d.task,d.stage,d.pod===d.stage?'':d.pod].filter(Boolean).join('  /  ');
- el('clock').textContent='Updated '+stamp(now);el('health').textContent=d.ready?'Ready':'Not ready';el('health').className=d.ready?'':'bad';
- for(let id of ['stats','bars','links','tips','dist'])el(id).replaceChildren();
- const ms=n=>n==null?'—':n.toFixed(2)+' ms',s=d.stages,unit=d.video?'Frames/s':'Requests/s';
- el('unit').textContent=unit+' · '+(points.length>1?'last '+Math.round((now-points[0].time)/1000)+' s':'live');plot();
- const latency=s[d.video?'Inference':'Total'];
- for(let [k,v] of [[unit,rate===null?'—':rate.toFixed(2)],[d.video?'Mean inference':'Mean latency',ms(latency)],['Completed',d.count],[d.video?'Active streams':'In flight',d.busy],['Errors',d.errors]]){
- const a=add(el('stats'),'article','');add(a,'small',k);let n=add(a,'strong',v);if(k==='Errors'&&v)n.className='bad'}
+ el('clock').textContent='Updated '+stamp(now);
+ el('scope').textContent=d.video?'Worst stream P95':'Last 60 s · '+z.samples+' requests · '+z.successful+' timed for P95';
+ banner(z.state,z.reason);
+ for(let id of ['bars','links','tips','dist'])el(id).replaceChildren();
+ const s=d.stages,unit=d.video?'frames/s':'requests/s';
+ metrics=[['rate','Throughput',rate===null?'—':rate.toFixed(2),unit+' · '+d.count+' completed',unit],
+ ['p95','P95 latency',ms(z.p95),z.target?'Target ≤ '+z.target+' ms':'No target','ms'],
+ ['errors',d.video?'Frame errors':'Failed requests',d.video?d.errors:z.failures,d.video?'Since startup':z.samples?(100*z.failures/z.samples).toFixed(1)+'% of requests':'No traffic','count'],
+ ['busy',d.video?'Active streams':'In flight',d.busy,d.video?'of '+Object.keys(d.streams).length+' streams':'of '+d.capacity+' slots','count']];
+ metrics.forEach(([id,label,value,hint],i)=>{
+  let b=el('stats').children[i];
+  if(!b){b=add(el('stats'),'button','');b.dataset.key=id;b.onclick=()=>{key=id;trend()};add(b,'small',label);add(b,'strong','');add(b,'small','')}
+  b.children[1].textContent=value;b.children[2].textContent=hint;
+  b.children[1].className=(id==='errors'&&value>0||id==='p95'&&z.target&&z.p95>z.target)?'bad':''
+ });
+ trend();
+ if(!el('filter').children.length){
+  el('activity').textContent=d.video?'Streams':'Requests';el('search').placeholder=d.video?'Find stream':'Find request ID';
+  for(const option of ['All',d.video?'Stale':'Failed','Over target'])add(el('filter'),'option',option)
+ }
+ records();
  const max=Math.max(...d.individual);
  for(let [k,v] of Object.entries(s)){if(k==='Total'||k==='Queue + inference')continue;line('bars',k,ms(v),(v||0)/(max||1),v===max)}
  el('queue').textContent=s['Queue + inference']==null?'':('Queue and inference combined · '+ms(s['Queue + inference']));
@@ -128,12 +260,62 @@ function render(d){
 async function update(){
  if(paused||pending)return;pending=true;
  try{const res=await fetch('/dashboard/status',{cache:'no-store',signal:AbortSignal.timeout(6000)});if(!res.ok)throw Error();const data=await res.json();if(!paused)render(data)}
- catch(e){prev=null;el('health').textContent='Disconnected';el('health').className='bad'}
+ catch(e){prev=null;banner('Disconnected','Showing the last snapshot. Check the service connection.')}
  finally{pending=false}
 }
-el('pause').onclick=()=>{paused=!paused;el('pause').textContent=paused?'Resume':'Pause';prev=null;if(!paused)update()};
+el('pause').onclick=()=>{paused=!paused;el('pause').textContent=paused?'Resume':'Pause';if(paused)banner('Paused','Updates are paused. Resume to see the latest status.');else update()};
 window.addEventListener('resize',plot);update();setInterval(update,2000)
 </script></body></html>"""
+
+
+def diagnose(ready, recent, streams, target, now, video=False):
+    """Recent request window, or the worst reported stream P95."""
+    from math import ceil
+    from collections import Counter
+
+    rows = [r for r in recent if now - 60000 <= r["time"] <= now]
+    failures = Counter(r["failed"] for r in rows if r["failed"])
+    good = sorted(r["ms"] for r in rows if not r["failed"])
+    stale = [k for k, v in streams.items() if v["stale"]]
+    p95 = good[ceil(0.95 * len(good)) - 1] if good else None
+    if video:
+        p95 = max(
+            (v["p95_ms"] for v in streams.values() if v["p95_ms"] is not None),
+            default=None,
+        )
+    if not ready:
+        state, reason = (
+            "Unavailable",
+            "Worker not ready. Check startup and broker connectivity.",
+        )
+    elif stale:
+        state, reason = "Degraded", f"No recent frames from {', '.join(stale)}."
+    elif failures:
+        name, count = failures.most_common(1)[0]
+        state, reason = (
+            "Degraded",
+            f"{sum(failures.values())} of {len(rows)} requests failed. {name} accounted for {count}.",
+        )
+    elif p95 is None:
+        state, reason = "Idle", "Ready for traffic. No recent latency measurements."
+    elif target and p95 > target:
+        state, reason = (
+            "Slow",
+            f"P95 is {p95 - target:.1f} ms over the {target:g} ms target.",
+        )
+    elif target:
+        state, reason = "Healthy", f"P95 is within the {target:g} ms target."
+    else:
+        state, reason = "Ready", "No latency target configured."
+    return dict(
+        state=state,
+        reason=reason,
+        p95=p95,
+        target=target,
+        failures=sum(failures.values()),
+        samples=len(rows),
+        successful=len(good),
+    )
 
 
 def mount(app, c, worker):
@@ -225,12 +407,14 @@ def mount(app, c, worker):
             "Target rate / p95": os.getenv("AXICON_SLA", "—"),
         }
         ready = worker.ready
+        streams = {}
         if c.video:
             count = total("axicon_video_frames_total", event="inferred")
             errors = total("axicon_video_frames_total", event="failed")
             busy = total("axicon_video_status", measure="active")
             if worker.started:
-                for k, v in worker.summary()["streams"].items():
+                streams = worker.summary()["streams"]
+                for k, v in streams.items():
                     links["Video streamer · " + k] = (
                         "No recent frames"
                         if v["stale"]
@@ -255,7 +439,15 @@ def mount(app, c, worker):
         tips.append(
             "For slow pixel reads, check upstream response times. For slow inference, compare batch size and available resources with the benchmark."
         )
+        recent = list(getattr(worker, "recent", ()))
+        now = int(time.time() * 1000)
+        target = c.video.latency_ms if c.video else getattr(c, "p95_ms", None)
         return dict(
+            snapshot=now,
+            recent=recent,
+            streams=streams,
+            capacity=getattr(c, "capacity", None),
+            diagnosis=diagnose(ready, recent, streams, target, now, bool(c.video)),
             individual=[
                 timings[labels[k]] for k in ("fetch", "pre", "infer", "post", "publish")
             ],

@@ -288,3 +288,41 @@ def test_triton_protocol(setup, monkeypatch):
     monkeypatch.setitem(sys.modules, "tritonclient.utils", Mock())
     monkeypatch.setenv("TRITON_URL", "localhost:8001")
     assert Engine(c).run(np.ones((1, 1, 8, 8), np.float32))[0]["mean"] == 1
+
+
+def test_dashboard_incident(setup, monkeypatch):
+    monkeypatch.delenv("AXICON_STAGE", raising=False)
+    c, request = setup
+    with TestClient(create_app(c)) as client:
+
+        def snapshot():
+            return client.get("/dashboard/status").json()
+
+        assert snapshot()["diagnosis"]["state"] == "Idle"
+        assert client.post("/v1/predict", json=request).is_success
+        assert snapshot()["diagnosis"]["successful"] == 1
+        body = request | {"model_version": "wrong", "request_id": "test-incident"}
+        assert client.post("/v1/predict", json=body).status_code == 422
+        result = snapshot()
+        assert result["diagnosis"]["state"] == "Degraded"
+        assert result["diagnosis"]["failures"] == 1
+        event = result["recent"][-1]
+        assert (event["id"], event["code"], event["failed"]) == (
+            "test-incident",
+            422,
+            "Validation",
+        )
+        assert "image_id" not in event and "source" not in event
+        assert "Queue + inference" in result["recent"][0]["spans"]
+
+
+def test_dashboard_window():
+    from axicon.dashboard import diagnose
+
+    rows = [{"time": 90000, "failed": None, "ms": i} for i in range(1, 21)]
+    rows.append({"time": 1, "failed": "Image streamer", "ms": 999})
+    assert diagnose(True, rows, {}, 19, 100000)["state"] == "Healthy"
+    assert diagnose(True, rows, {}, 18, 100000)["state"] == "Slow"
+    assert diagnose(False, rows, {}, 18, 100000)["state"] == "Unavailable"
+    streams = {"cam1": {"stale": True, "p95_ms": 4}}
+    assert diagnose(True, [], streams, 10, 100000, True)["state"] == "Degraded"
