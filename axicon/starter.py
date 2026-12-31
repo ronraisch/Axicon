@@ -28,7 +28,7 @@ class Model(VisionModel):
 """
 
 
-def init(path, backend):
+def init(path, backend, video=False):
     import rasterio
     from rasterio.transform import from_origin
 
@@ -45,35 +45,53 @@ def init(path, backend):
         batch=4,
         sources={"nfs": "data"},
     )
+    if video:
+        cfg.update(
+            size=[180, 320],
+            bands=[1, 2, 3],
+            dtype="uint8",
+            sources={},
+            video={"streams": {"camera1": {"uri": "env://CAMERA_1"}}},
+        )
+        (root / "search.yaml").write_text(
+            "frames: 120\nbatches: [1, 4]\nbuffers: [2, 8]\ncopies: [1, 2]\n"
+        )
     (root / "axicon.yaml").write_text(yaml.safe_dump(cfg))
     (root / "algorithm.py").write_text(TORCH if torch else CLASSIC)
-    (root / "data/v1").mkdir(parents=True)
-    rng = np.random.default_rng(42)
-    for name in ["tune", "holdout"]:
-        x = rng.integers(0, 65536, (16, 1, 128, 128), dtype=np.uint16)
-        np.savez(root / (name + ".npz"), pixels=x)
-    with rasterio.open(
-        root / "data/v1/test.tif",
-        "w",
-        driver="GTiff",
-        width=128,
-        height=128,
-        count=1,
-        dtype="uint16",
-        transform=from_origin(0, 128, 1, 1),
-    ) as ds:
-        ds.write(x[0])
-    r = Request(
-        request_id="test",
-        model_version="1",
-        source="nfs",
-        revision="v1",
-        image_id="test.tif",
-        window=dict(x=0, y=0, width=128, height=128),
-    )
-    (root / "request.json").write_text(r.model_dump_json(by_alias=True))
+    if not video:
+        (root / "data/v1").mkdir(parents=True)
+        rng = np.random.default_rng(42)
+        for name in ["tune", "holdout"]:
+            x = rng.integers(0, 65536, (16, 1, 128, 128), dtype=np.uint16)
+            np.savez(root / (name + ".npz"), pixels=x)
+        with rasterio.open(
+            root / "data/v1/test.tif",
+            "w",
+            driver="GTiff",
+            width=128,
+            height=128,
+            count=1,
+            dtype="uint16",
+            transform=from_origin(0, 128, 1, 1),
+        ) as ds:
+            ds.write(x[0])
+        r = Request(
+            request_id="test",
+            model_version="1",
+            source="nfs",
+            revision="v1",
+            image_id="test.tif",
+            window=dict(x=0, y=0, width=128, height=128),
+        )
+        (root / "request.json").write_text(r.model_dump_json(by_alias=True))
     (root / "requirements.txt").write_text(
-        "axicon-serving" + ("[torch]" if torch else "") + "==0.3.1\n"
+        "axicon-serving"
+        + (
+            ("[torch,video]" if torch else "[video]")
+            if video
+            else ("[torch]" if torch else "")
+        )
+        + "==0.4.0\n"
     )
     (root / "Containerfile").write_text("""ARG BASE=python:3.12-slim
 FROM ${BASE}
@@ -94,7 +112,11 @@ CMD ["axicon","serve","--host","0.0.0.0"]
     dest = root / ".agents/skills/research-to-axicon"
     dest.mkdir(parents=True)
     (dest / "SKILL.md").write_bytes(Path(__file__).with_name("SKILL.md").read_bytes())
-    print(f"cd {root} && axicon validate && axicon benchmark")
+    print(
+        f"cd {root} && export CAMERA_1=/path/to/video.mp4 && axicon validate && axicon video"
+        if video
+        else f"cd {root} && axicon validate && axicon benchmark"
+    )
 
 
 async def benchmark(c, path, n):
