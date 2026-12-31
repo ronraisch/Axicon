@@ -1,0 +1,14 @@
+# Include from a video project with recorded CAMERA_1 / CAMERA_2 fixtures.
+# Pin Axicon and dependencies in the runner image. No live camera access in CI.
+axicon-video:
+  stage: build
+  script:
+    - axicon validate
+    - axicon optimize-video --search search.yaml --output video-release
+    - test -f video-release/holdout.json
+    - axicon --config video-release/axicon.yaml package
+    - axicon --config video-release/axicon.yaml deploy --image "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA" --secret axicon-runtime > openshift.yaml
+  artifacts:
+    when: always
+    expire_in: 7 days
+    paths: [video-release/, openshift.yaml, image/]
