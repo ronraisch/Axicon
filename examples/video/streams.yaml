@@ -1,0 +1,6 @@
+batches: [4]
+buffers: [4]
+copies: [1, 2, 4, 8]
+frames: 60
+repeats: 2
+holdout: holdout.yaml
