@@ -142,3 +142,167 @@ def test_preflight(tmp_path, monkeypatch):
     assert suggested == 17
     c.fetch["api"] = FetchPolicy(split_at_pixels=suggested)
     assert asyncio.run(check(c, [req], True, report))
+
+
+@pytest.mark.parametrize("limit", [1, 2, 4, 8])
+def test_parallel_nested_requests_share_source_limit(limit):
+    c, r = case(16, 16, split_at_pixels=17, max_concurrency=limit)
+
+    async def run():
+        active = peak = 0
+
+        async def handler(req):
+            nonlocal active, peak
+            active += 1
+            peak = max(peak, active)
+            try:
+                w = json.loads(req.content)["window"]
+                await asyncio.sleep(0.002 if w["x"] % 3 else 0.005)
+                return response(req)
+            finally:
+                active -= 1
+
+        fetcher = Fetcher(c)
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            results = await asyncio.gather(*(fetcher.read(client, r) for _ in range(3)))
+        assert active == 0 and peak == limit
+        y, x = np.indices((16, 16))
+        for tile in results:
+            np.testing.assert_array_equal(tile.pixels, np.stack([y + 17, x + 13]))
+            np.testing.assert_array_equal(tile.valid, (x + y) % 2 == 0)
+
+    asyncio.run(run())
+
+
+def test_distinct_source_limits_do_not_block_each_other():
+    c, r = case(8, 8, split_at_pixels=17, max_concurrency=1)
+    c.sources["other"] = "https://other.invalid/window"
+    c.fetch["other"] = FetchPolicy(max_concurrency=3, split_at_pixels=17)
+
+    async def run():
+        barrier = asyncio.Event()
+        active = {"example.invalid": 0, "other.invalid": 0}
+
+        async def handler(req):
+            host = req.url.host
+            active[host] += 1
+            try:
+                if list(active.values()) == [1, 3]:
+                    barrier.set()
+                await asyncio.wait_for(barrier.wait(), 1)
+                return response(req)
+            finally:
+                active[host] -= 1
+
+        f = Fetcher(c)
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            await asyncio.gather(
+                f.read(client, r),
+                f.read(client, r.model_copy(update={"source": "other"})),
+            )
+        assert barrier.is_set()
+
+    asyncio.run(run())
+
+
+def test_sibling_cancellation_releases_slots():
+    c, r = case(8, 8, split_at_pixels=17, max_concurrency=4)
+
+    async def run():
+        started = cancelled = 0
+        barrier = asyncio.Event()
+
+        async def handler(req):
+            nonlocal started, cancelled
+            started += 1
+            if started == 4:
+                barrier.set()
+                return httpx.Response(403)
+            try:
+                await asyncio.sleep(5)
+            except asyncio.CancelledError:
+                cancelled += 1
+                raise
+
+        f = Fetcher(c)
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            with pytest.raises(FetchError, match="http_403"):
+                await asyncio.wait_for(f.read(client, r), 1)
+        assert barrier.is_set() and cancelled == 3
+        async with httpx.AsyncClient(transport=httpx.MockTransport(response)) as client:
+            await asyncio.wait_for(f.read(client, r), 1)
+
+    asyncio.run(run())
+
+
+def test_reactive_four_way():
+    c, r = case(8, 8)
+
+    async def run():
+        barrier = asyncio.Event()
+        entered = 0
+
+        async def handler(req):
+            nonlocal entered
+            if json.loads(req.content)["window"]["width"] == 4:
+                entered += 1
+                if entered == 4:
+                    barrier.set()
+                await asyncio.wait_for(barrier.wait(), 1)
+            return response(req)
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            await Fetcher(c).read(client, r)
+        assert entered == 4
+
+    asyncio.run(run())
+
+
+def test_queue_time_counts_towards_parent_deadline():
+    c, r = case(8, 8, max_concurrency=1)
+    c.timeout = 0.08
+
+    async def run():
+        entered = asyncio.Event()
+        calls = 0
+
+        async def blocked(req):
+            nonlocal calls
+            calls += 1
+            entered.set()
+            await asyncio.sleep(3)
+
+        f = Fetcher(c)
+        async with httpx.AsyncClient(transport=httpx.MockTransport(blocked)) as client:
+            async with f.limits["api"]:
+                with pytest.raises(FetchError, match="deadline"):
+                    await f.read(client, r)
+                assert calls == 0 and not entered.is_set()
+
+    asyncio.run(run())
+
+
+def test_concurrent_retry_backoff_releases_slot():
+    c, r = case(8, 8, max_concurrency=1)
+
+    async def run():
+        calls = []
+        failed = asyncio.Event()
+
+        async def handler(req):
+            image = json.loads(req.content)["image_id"]
+            calls.append(image)
+            if len(calls) == 1:
+                failed.set()
+                raise httpx.ConnectError("temporary outage")
+            return httpx.Response(200, headers={"X-Revision": "r1"}, content=bytes(256))
+
+        f = Fetcher(c)
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            attempt = asyncio.create_task(f.read(client, r))
+            await failed.wait()
+            await f.read(client, r.model_copy(update={"image_id": "b"}))
+            await attempt
+        assert calls == ["frame", "b", "frame"]
+
+    asyncio.run(run())
