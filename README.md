@@ -2,6 +2,19 @@
 
 Turn a computer vision algorithm into an inference worker. One model class drives local benchmarking, HTTP and RabbitMQ. Python 3.12+. Early release. Validate your hardware and cluster before production.
 
+## Axicon Studio · 0.5
+
+From this checkout, use a trusted local workspace with reviewed model code.
+
+```sh
+pip install -e '.[studio,video]'
+axicon studio --root /path/to/workspace
+```
+
+Open http://127.0.0.1:7860 to scan research, extract a compatible classifier, evaluate it against independent fixtures, compare outputs and plan capacity. Launch with `--monitor http://127.0.0.1:8090` to follow a local rollout. Studio runs project code with your permissions. Keep it private.
+
+[Studio manual](docs/studio.md) · [Classifier reproduction](benchmarks/mnist/README.md) · [SRCNN pixel parity](benchmarks/srcnn/README.md) · [CI template](ci/classifier.yml)
+
 ## Video inference
 
 Run a recorded input with the bundled example from a checkout.
