@@ -9,6 +9,12 @@ axicon studio --root /path/to/workspace
 
 Run install-skill in a new research repository only. The SDK checkout already includes it. Studio binds to loopback on port 7860. Use an isolated environment and a workspace containing only approved projects. Evaluation imports Python and runs subprocesses. File path checks do not sandbox research code. Do not expose the UI or rollout gateway to untrusted users. Disable external integrations for restricted environments. Keep comparison bundles, signed URLs, private outputs and checkpoints outside source control.
 
+## Ship this model
+
+Choose **Ship** for a prepared project. Studio selects a unique ship.yaml automatically. Expand **Review the run plan** before running any profile. The [SAM exercise](../examples/ship/README.md) includes a profile, setup and an end-to-end browser test.
+
+A successful image run leaves a local API, dashboard and schema links. An unsuccessful run stops the candidate and retains earlier working previews. Inspect shipments/<run>/status.json and build.log locally. Use the recorded request.json against the local /v1/predict endpoint. Stage-specific manifests under review/ use placeholder image tags. Production credentials and remote deployment belong in protected CI.
+
 ## Choose a workflow
 
 For an existing detector, segmenter, optical flow model or tracker, open **Vision tasks**. Start with [the notebook case](../examples/notebook/README.md) or [the supported package examples](../benchmarks/tasks/README.md). Set the source, weights, task, size and an unused destination. A notebook cell number is zero-based. Review the generated service and certify it with independent evidence. For a classifier follow the section below.
