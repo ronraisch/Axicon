@@ -1,0 +1,9 @@
+batches: [1, 4]
+buffers: [2, 6]
+copies: [1, 2, 4]
+decoders: [cpu]
+threads: [1]
+frames: 60
+repeats: 2
+trials: 12
+holdout: holdout.yaml
