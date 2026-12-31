@@ -202,6 +202,186 @@ def build(root, monitor=None):
         gr.Markdown(
             "Run only reviewed projects. Paths are relative to the selected workspace. Data stays local unless you enable an external integration."
         )
+        with gr.Tab("Ship", id="ship"):
+            from .ship import Shipper, prepare
+            import html
+
+            launcher = Shipper(root)
+
+            def card(title, subtitle, links=""):
+                return f"""<div style="background:#10131b;border-radius:20px;padding:26px 30px;color:white;font-family:system-ui;min-height:165px">
+                <div style="letter-spacing:3px;color:#ccff34;font-size:14px;font-weight:800">/// AXICON &nbsp; / &nbsp; STUDIO</div>
+                <div style="color:#f9fafb!important;font-family:Arial,sans-serif;font-size:33px;overflow-wrap:anywhere;letter-spacing:-1.4px;font-weight:750;line-height:1.25;margin:13px 0">{html.escape(title)}</div>
+                <div style="color:#d6d9e1;font-family:Arial,sans-serif;font-size:17px">{html.escape(subtitle)}</div>{links}</div>"""
+
+            def describe(path):
+                try:
+                    recipe = prepare(root, path)
+                    return card(
+                        Path(recipe.source).name,
+                        f"{recipe.task.upper()}   /   {recipe.variant or 'model'}   /   {recipe.device.upper()}   /   "
+                        + (
+                            f"cell {recipe.cell}"
+                            if recipe.cell is not None
+                            else "frozen suite"
+                        ),
+                    )
+                except Exception as e:
+                    return card("From notebook to service.", str(e))
+
+            profiles = sorted(
+                str(f.relative_to(root))
+                for f in root.glob("*/ship.yaml")
+                if not f.is_symlink()
+            )
+            if (root / "ship.yaml").is_file():
+                profiles.insert(0, "ship.yaml")
+            first = profiles[0] if len(profiles) == 1 else None
+            with gr.Row():
+                with gr.Column(scale=3, elem_id="ship-left"):
+                    summary = gr.HTML(
+                        describe(first)
+                        if first
+                        else card(
+                            "From notebook to service.",
+                            "Select a reviewed ship.yaml in this workspace.",
+                        )
+                    )
+                    choice = gr.Dropdown(
+                        choices=profiles,
+                        value=first,
+                        allow_custom_value=True,
+                        label="Reviewed release profile",
+                        elem_id="ship-profile",
+                    )
+                    choice.change(describe, choice, summary)
+                    launch = gr.Button(
+                        "Ship this model", variant="primary", elem_id="ship-model"
+                    )
+                    gr.Markdown(
+                        "Runs reviewed Python cells and package builds locally. No remote push or cluster rollout."
+                    )
+                with gr.Column(scale=2):
+                    stages = [
+                        "Research baseline",
+                        "Convert inference",
+                        "Package service",
+                        "Start FastAPI",
+                        "Verify research parity",
+                        "Generate Git repo and CI",
+                    ]
+
+                    def timeline(stage, video=False, repo=True):
+                        active = [
+                            v
+                            for v in stages
+                            if not (
+                                v == stages[3] and video or v == stages[5] and not repo
+                            )
+                        ]
+                        i = (
+                            active.index(stage)
+                            if stage in active
+                            else len(active)
+                            if stage == "Ready"
+                            else -1
+                        )
+                        return (
+                            '<div style="border:1px solid #9197aa65;border-radius:18px;padding:16px 24px">'
+                            + "".join(
+                                f'<div style="padding:11px 0;font-size:17px"><b style="color:#099676">{"✓" if j < i else "▶" if j == i else "○"}</b> &nbsp; {v}</div>'
+                                for j, v in enumerate(active)
+                            )
+                            + "</div>"
+                        )
+
+                    steps = gr.HTML(timeline(""))
+                    stop = gr.Button("Stop preview")
+            with gr.Accordion("Review the run plan", open=False):
+
+                def review(path):
+                    if not path:
+                        return "Select a profile or enter its workspace-relative path."
+                    try:
+                        p = prepare(root, path)
+                        parts = [local(root, path).read_text()]
+                        if p.reference_cells:
+                            import nbformat
+
+                            nb = nbformat.read(p.source, 4)
+                            for n in [*p.reference_cells, p.cell]:
+                                parts.append(f"# Cell {n}\n" + nb.cells[n].source)
+                        return "\n\n".join(parts)
+                    except Exception as exc:
+                        return str(exc)
+
+                plan = gr.Code(
+                    value=review(first),
+                    interactive=False,
+                    label="Profile and selected research cells",
+                )
+                choice.change(review, choice, plan)
+            result = gr.JSON(label="Run evidence", visible=False)
+
+            def run_ship(path):
+                if not path:
+                    raise gr.Error("Choose a reviewed profile")
+                try:
+                    recipe = prepare(root, path)
+                    for event in launcher.ship(path):
+                        stage = event["stage"]
+                        status = card(stage, event["run"])
+                        if stage == "Ready":
+                            report = event["report"]
+                            url = event["url"]
+                            links = ""
+                            if url:
+                                links = " ".join(
+                                    f'<a style="color:#ccff34;font-weight:bold;margin-right:18px" href="{url}{route}" target="_blank">{name} ↗</a>'
+                                    for route, name in [
+                                        ("/dashboard", "Dashboard"),
+                                        ("/docs", "API"),
+                                        ("/metrics", "Metrics"),
+                                    ]
+                                )
+                            if recipe.reference_cells:
+                                from .ship import overlay
+
+                                thumb = overlay(root / event["run"])
+                                links += f'<img style="display:block;margin-top:15px;border-radius:10px;max-width:100%;max-height:250px" src="data:image/jpeg;base64,{thumb}" alt="Verified mask over the research image">'
+                            status = card(
+                                "Service live" if url else "Replay passed",
+                                f"{report['matched']}/{report['samples']} matched  ·  P95 {report['service_p95_ms']:.1f} ms  ·  Local",
+                                links,
+                            )
+                        yield (
+                            status,
+                            timeline(
+                                stage, recipe.task == "tracking", bool(recipe.catalog)
+                            ),
+                            gr.JSON(value=event, visible=True),
+                        )
+                except Exception as e:
+                    yield (
+                        card("Release blocked", str(e)),
+                        timeline(""),
+                        gr.JSON(value={"error": str(e)}, visible=True),
+                    )
+
+            launch.click(
+                run_ship,
+                choice,
+                [summary, steps, result],
+                api_name="ship_model",
+                show_progress="hidden",
+                concurrency_id="shipping",
+            )
+            stop.click(
+                lambda: (card("Preview stopped", launcher.stop()), timeline("")),
+                None,
+                [summary, steps],
+                concurrency_id="shipping",
+            )
         with gr.Tab("01   Import"):
             with gr.Row():
                 folder = gr.Textbox(label="Research folder", value=".")
