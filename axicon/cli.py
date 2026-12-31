@@ -12,6 +12,12 @@ def main():
     p = argparse.ArgumentParser(prog="axicon")
     p.add_argument("--config", default="axicon.yaml")
     commands = p.add_subparsers(required=True, dest="cmd")
+    g = commands.add_parser(
+        "guide", help="Read a short task guide or print JSON Schema"
+    )
+    choice = g.add_mutually_exclusive_group()
+    choice.add_argument("topic", nargs="?", default="index")
+    choice.add_argument("--schema", choices=["request", "config", "answers"])
     commands.add_parser("install-skill")
     v = commands.add_parser("validate")
     v.add_argument("--request", action="extend", nargs="+", default=[])
@@ -51,6 +57,10 @@ def main():
     existing = set(commands.choices)
     register(commands)
     a = p.parse_args()
+    if a.cmd == "guide":
+        from .guide import show
+
+        return show(g, a.topic, a.schema)
     if a.cmd not in existing:
         import json
 
