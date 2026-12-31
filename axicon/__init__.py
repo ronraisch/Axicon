@@ -3,7 +3,14 @@ from importlib import import_module
 from typing import Literal
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt, PositiveInt
+from pydantic import (
+    model_validator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    NonNegativeInt,
+    PositiveInt,
+)
 
 
 class Strict(BaseModel):
@@ -28,7 +35,20 @@ class Request(Strict):
     window: Window
 
 
+class FetchPolicy(Strict):
+    split_at_pixels: int | None = Field(None, ge=2)
+    max_depth: int = Field(8, ge=0, le=24)
+    max_requests: PositiveInt = 256
+    retries: int = Field(1, ge=0, le=4)
+    attempt_seconds: float = Field(5, gt=0)
+    ambiguous_depth: int = Field(3, ge=0, le=8)
+    size_statuses: list[Literal[400, 413, 422, 500, 502, 503, 504]] = Field(
+        default=[413]
+    )
+
+
 class Config(Strict):
+    fetch: dict[str, FetchPolicy] = {}
     name: str = Field(pattern="^[a-z][a-z0-9-]{0,39}$")
     version: str
     entrypoint: str
@@ -52,6 +72,13 @@ class Config(Strict):
     resources: dict[str, str] = {"cpu": "1", "memory": "1Gi"}
     p95_ms: PositiveInt = 200
     max_drop: float = Field(0, ge=0, le=1)
+
+    @model_validator(mode="after")
+    def validate_fetch_sources(self):
+        for name in self.fetch:
+            if not self.sources.get(name, "").startswith(("http://", "https://")):
+                raise ValueError(f"fetch policy requires HTTP source {name}")
+        return self
 
 
 @dataclass
