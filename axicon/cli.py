@@ -29,6 +29,7 @@ def main():
     o.add_argument("--output", default="release")
     i = commands.add_parser("init")
     i.add_argument("path")
+    i.add_argument("--video", action="store_true")
     i.add_argument("--backend", choices=["torch", "cuda", "classic"], default="classic")
     b = commands.add_parser("benchmark")
     b.add_argument("--request", default="request.json")
@@ -41,11 +42,15 @@ def main():
     crops.add_argument("--max-pixels", type=int)
     crops.add_argument("--host", default="127.0.0.1")
     crops.add_argument("--port", default=8081, type=int)
+    commands.add_parser("video").add_argument("--output")
+    tune = commands.add_parser("optimize-video")
+    tune.add_argument("--search")
+    tune.add_argument("--output", default="video-release")
     a = p.parse_args()
     if a.cmd == "init":
         from .starter import init
 
-        return init(a.path, a.backend)
+        return init(a.path, a.backend, a.video)
     if a.cmd == "install-skill":
         target = Path(".agents/skills/research-to-axicon/SKILL.md")
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -58,6 +63,14 @@ def main():
         p.error("batch exceeds capacity or Triton needs batch=1")
     if c.engine == "onnx" and c.device != "cpu":
         p.error("use Triton for GPU ONNX")
+    if a.cmd in ("video", "optimize-video") or (
+        c.video and a.cmd in ("serve", "validate")
+    ):
+        from .video import command
+
+        return command(c, a)
+    if c.video and a.cmd in ("benchmark", "optimize"):
+        p.error("Use video or optimize-video with a video config")
     if a.cmd == "crops":
         import uvicorn
         from .crops import crop_app
