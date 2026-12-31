@@ -18,7 +18,11 @@ def inventory(root):
     import libcst as cst
 
     root = Path(root).resolve()
-    items = {"models": [], "weights": [], "manual": []}
+    from .intake import notebook
+
+    if root.is_file() and root.suffix == ".ipynb":
+        return notebook(root)
+    items = {"models": [], "weights": [], "manual": [], "notebooks": []}
     for path in sorted(root.rglob("*")):
         rel = path.relative_to(root)
         if (
@@ -32,6 +36,14 @@ def inventory(root):
             continue
         if path.suffix in (".pt", ".pth", ".safetensors", ".onnx"):
             items["weights"].append(str(rel))
+        elif path.suffix == ".ipynb":
+            if path.stat().st_size > 32_000_000:
+                items["manual"].append(str(rel))
+                continue
+            try:
+                items["notebooks"].append({**notebook(path), "file": str(rel)})
+            except (ImportError, ValueError, KeyError, TypeError):
+                items["manual"].append(str(rel))
         elif path.suffix == ".py" and path.stat().st_size < 2_000_000:
             try:
                 module = cst.parse_module(path.read_bytes())
