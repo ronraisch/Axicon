@@ -96,7 +96,7 @@ def test_deploy(setup):
         == svc["spec"]["selector"]
         == sm["spec"]["selector"]["matchLabels"]
     )
-    assert len(json.loads(cm["data"]["brightness.json"])["panels"]) == 6
+    assert len(json.loads(cm["data"]["brightness.json"])["panels"]) == 7
     assert rule["kind"] == "PrometheusRule"
 
 
