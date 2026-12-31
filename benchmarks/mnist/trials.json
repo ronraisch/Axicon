@@ -1,0 +1,134 @@
+[
+  {
+    "engine": "torch",
+    "batch": 1,
+    "precision": "fp32",
+    "threads": 1,
+    "tiles_s": 723.7263624181967,
+    "p95_ms": 2.70834439797909,
+    "quality": {
+      "accuracy": 0.9921875
+    }
+  },
+  {
+    "engine": "torch",
+    "batch": 2,
+    "precision": "fp32",
+    "threads": 1,
+    "tiles_s": 590.7412023720868,
+    "p95_ms": 7.720757251445318,
+    "quality": {
+      "accuracy": 0.9921875
+    }
+  },
+  {
+    "engine": "torch",
+    "batch": 4,
+    "precision": "fp32",
+    "threads": 1,
+    "tiles_s": 865.1759930037522,
+    "p95_ms": 8.485413745802362,
+    "quality": {
+      "accuracy": 0.9921875
+    }
+  },
+  {
+    "engine": "torch",
+    "batch": 8,
+    "precision": "fp32",
+    "threads": 1,
+    "tiles_s": 1201.3372309611052,
+    "p95_ms": 9.340527898893924,
+    "quality": {
+      "accuracy": 0.9921875
+    }
+  },
+  {
+    "engine": "compile",
+    "batch": 1,
+    "precision": "fp32",
+    "threads": 1,
+    "tiles_s": 796.284013132999,
+    "p95_ms": 2.595301096152978,
+    "quality": {
+      "accuracy": 0.9921875
+    }
+  },
+  {
+    "engine": "compile",
+    "batch": 2,
+    "precision": "fp32",
+    "threads": 1,
+    "tiles_s": 969.5805832036302,
+    "p95_ms": 4.339216302105339,
+    "quality": {
+      "accuracy": 0.9921875
+    }
+  },
+  {
+    "engine": "compile",
+    "batch": 4,
+    "precision": "fp32",
+    "threads": 1,
+    "tiles_s": 1341.9834043931028,
+    "p95_ms": 4.9392420005460735,
+    "quality": {
+      "accuracy": 0.9921875
+    }
+  },
+  {
+    "engine": "compile",
+    "batch": 8,
+    "precision": "fp32",
+    "threads": 1,
+    "tiles_s": 1391.9280474553493,
+    "p95_ms": 8.086318696950912,
+    "quality": {
+      "accuracy": 0.9921875
+    }
+  },
+  {
+    "engine": "onnx",
+    "batch": 1,
+    "precision": "fp32",
+    "threads": 1,
+    "tiles_s": 1858.74081043184,
+    "p95_ms": 1.1395774025004335,
+    "quality": {
+      "accuracy": 0.9921875
+    }
+  },
+  {
+    "engine": "onnx",
+    "batch": 2,
+    "precision": "fp32",
+    "threads": 1,
+    "tiles_s": 2152.6157236193712,
+    "p95_ms": 1.5775022482557681,
+    "quality": {
+      "accuracy": 0.9921875
+    }
+  },
+  {
+    "engine": "onnx",
+    "batch": 4,
+    "precision": "fp32",
+    "threads": 1,
+    "tiles_s": 2387.0959113534864,
+    "p95_ms": 3.8561557503271615,
+    "quality": {
+      "accuracy": 0.9921875
+    }
+  },
+  {
+    "engine": "onnx",
+    "batch": 8,
+    "precision": "fp32",
+    "threads": 1,
+    "tiles_s": 2413.1702387525233,
+    "p95_ms": 4.989155200746609,
+    "quality": {
+      "accuracy": 0.9921875
+    }
+  }
+]
