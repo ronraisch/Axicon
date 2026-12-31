@@ -5,7 +5,7 @@ from pathlib import Path
 import yaml
 
 
-def package(c, destination, extra):
+def package(c, destination, extra, minimal=False):
     d = Path(destination)
     if d.exists():
         raise FileExistsError(d)
@@ -31,7 +31,7 @@ def package(c, destination, extra):
         shutil.copyfile(file, d / file)
     (d / "axicon.yaml").write_text(yaml.safe_dump(c.model_dump(mode="json")))
     requirements = Path("requirements.txt")
-    deps = requirements.read_text() if requirements.exists() else ""
+    deps = requirements.read_text() if requirements.exists() and not minimal else ""
     extras = {"torch": "torch", "compile": "torch", "onnx": "cpu", "triton": "triton"}
     extra_spec = "[" + extras[c.engine] + "]" if c.engine in extras else ""
     if c.video:
@@ -41,7 +41,7 @@ def package(c, destination, extra):
         if any(cam.uri.startswith("s3://") for cam in c.video.streams.values()):
             groups.append("s3")
         extra_spec = "[" + ",".join(groups) + "]"
-    (d / "requirements.txt").write_text(deps + f"\naxicon-serving{extra_spec}==0.4.0\n")
+    (d / "requirements.txt").write_text(deps + f"\naxicon-serving{extra_spec}==0.5.0\n")
     (d / "Containerfile").write_text("""ARG BASE=python:3.12-slim
 FROM ${BASE}
 WORKDIR /app
