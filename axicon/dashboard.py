@@ -323,7 +323,7 @@ def mount(app, c, worker):
     auth = HTTPBasic(auto_error=False)
 
     def check(credentials=Depends(auth)):
-        if not os.getenv("AXICON_STAGE"):
+        if not os.getenv("AXICON_STAGE") and not os.getenv("AXICON_LIVE_DNS"):
             return
         user = os.getenv("AXICON_DASH_USER", "")
         password = os.getenv("AXICON_DASH_PASSWORD", "")
@@ -335,6 +335,12 @@ def mount(app, c, worker):
             and compare_digest(credentials.password.encode(), password.encode())
         ):
             raise HTTPException(401, headers={"WWW-Authenticate": "Basic"})
+
+    fleet_enabled = bool(os.getenv("AXICON_LIVE_DNS"))
+    if fleet_enabled:
+        from .live import mount as mount_live
+
+        mount_live(app, c, worker, check)
 
     if os.getenv("AXICON_LOKI_URL"):
         from .history import routes
@@ -348,7 +354,25 @@ def mount(app, c, worker):
         include_in_schema=False,
     )
     def page():
+        if fleet_enabled:
+            from .history_ui import fleet_page
+
+            return fleet_page(True)
+        return instance()
+
+    @app.get(
+        "/dashboard/instance",
+        response_class=HTMLResponse,
+        dependencies=[Depends(check)],
+        include_in_schema=False,
+    )
+    def instance():
         html = PAGE
+        if fleet_enabled:
+            html = html.replace(
+                '<small id="clock">',
+                '<a href="/dashboard" style="color:white">Fleet</a><small id="clock">',
+            )
         if os.getenv("AXICON_LOKI_URL"):
             html = html.replace(
                 '<small id="clock">',

@@ -217,6 +217,8 @@ class Runtime:
                 }
             )
             self.count.labels(transport, status).inc()
+            if window := getattr(self, "live_window", None):
+                window.add(self.recent[-1])
             emit(c, self.recent[-1])
 
     async def consume(self, msg):

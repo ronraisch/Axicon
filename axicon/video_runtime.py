@@ -74,6 +74,11 @@ class Runner:
         self.finished = None
         self.realtime = {k: None for k in self.counts}
 
+    def record_event(self, event):
+        if window := getattr(self, "live_window", None):
+            window.add(event)
+        log_event(self.c, event)
+
     def count(self, key, event, n=1):
         self.counts[key][event] += n
         self.events.labels(key, event).inc(n)
@@ -196,8 +201,7 @@ class Runner:
                         raise
                     if epoch >= v.reconnects:
                         self.count(key, "failed")
-                        log_event(
-                            self.c,
+                        self.record_event(
                             dict(
                                 id=f"{key}/{epoch}/disconnect",
                                 time=int(time.time() * 1000),
@@ -327,8 +331,7 @@ class Runner:
                 self.latency.labels(k).observe(delay)
                 self.times[k].append(delay * 1000)
                 self.count(k, "inferred")
-                log_event(
-                    self.c,
+                self.record_event(
                     dict(
                         id=f"{k}/{f.epoch}/{f.index}",
                         time=int(time.time() * 1000),

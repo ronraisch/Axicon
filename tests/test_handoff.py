@@ -122,3 +122,18 @@ def test_log_reader():
         == 3600
     )
     assert "AXICON_LOKI_URL" in {x["name"] for x in spec["containers"][0]["env"]}
+    env = {v["name"]: v.get("value") for v in spec["containers"][0]["env"]}
+    plan = resolve(cfg(), catalog, a)["integration"]
+    resources = manifests(plan, "example.invalid/sam:local")
+    peer = next(
+        d
+        for d in resources
+        if d["kind"] == "Service" and d["spec"].get("clusterIP") == "None"
+    )
+    assert (
+        env["AXICON_LIVE_DNS"]
+        == peer["metadata"]["name"] + "." + plan["namespace"] + ".svc"
+    )
+    assert peer["spec"]["ports"][0]["port"] == 8443
+    assert peer["spec"]["selector"] == resources[0]["spec"]["selector"]["matchLabels"]
+    assert any(v["name"] == "peer-tls" for v in spec["volumes"])

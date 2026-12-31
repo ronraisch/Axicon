@@ -208,9 +208,9 @@ def routes(app, c, check):
 
     @app.get("/dashboard/history", response_class=HTMLResponse, **opts)
     def page():
-        from .history_ui import PAGE
+        from .history_ui import fleet_page
 
-        return PAGE
+        return fleet_page(False)
 
     @app.get("/dashboard/history/summary", **opts)
     async def overview(start: int, end: int, response: Response):

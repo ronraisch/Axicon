@@ -29,9 +29,19 @@ In Studio load the catalog in the הפעלה tab and preview the bindings before
 5. Each change builds two stage images and runs network-isolated comparisons. Inspect reports/<stage>/comparison.html and comparison.json, including the commit and weights hash. The HTTP path uses in-process requests with local pixels. Verify real source latency, broker delivery, quota, load and failover separately in integration. Share integrations/<stage>.json with authorized consumers. It includes contract, support, coordinates and queue information.
 6. Protected manual deployment applies manifests after server validation and checks rollout health. The dashboard ships inside the component. Reapplying an unchanged Route requires no separate dashboard deployment. The job prints the HTTPS URL. If changing to internal, explicitly remove any earlier Route. The page shows a single pod. Use Prometheus and Grafana for aggregate history. Check AGENTS.md for diagnostics.
 
-## Investigate a worker at /dashboard
+## Fleet live at /dashboard
 
-The banner describes one instance. In a multi-replica deployment, use a sticky route or a direct pod connection for investigation. The trend restarts when the serving pod changes. Use Grafana for fleet history.
+Organization manifests enable Fleet live for multiple replicas or any target with history. Rebuild the worker image and apply the rendered resources together. Keep one worker process per pod. The browser refreshes every two seconds. Select a warning to isolate a pod. Select a request to pause, then open its ID in History. The tabs carry the pod, outcome and ID in the URL fragment. Select a bar for a one-second log interval. Log timestamps can differ from event times. Widen the range or refresh after ingestion if the ID is missing. Returning to live only finds IDs still in the sample.
+
+Counts cover 30 complete seconds including idle time. Successful P95 uses up to 512 durations per second per replica. The fleet shows the worst pod P95. Up to 256 recent event traces per replica are available. For video the events include processed frames and terminal stream failures. The separate instance view contains stream-level counters.
+
+Each ready pod with at least 20 events needs two equally eligible peers of its own version. Error alerts require three failures, at least twice the peer median rate and five percentage points above it. Latency needs 20 successes on each participant. P95 must reach twice the peer median and exceed it by at least 20 ms and four median absolute deviations. A skewed workload can trigger an alert. Compare source mix before treating this as a pod defect. A shared slowdown can exceed the absolute budget without a peer outlier. Alerts expire with the window and do not restart workers.
+
+Allow DNS and TCP 8443 between component pods. The headless Service includes unready endpoints. OpenShift provides a serving certificate and injected CA bundle. Peer snapshots require dashboard credentials over TLS. Only the internal listener serves /snapshot. Keep dashboard credentials consistent across replicas. Roll workers after certificate rotation. No Kubernetes API reader role is needed for live. Missing coverage compares responding names with discovered IP count and configured replica count. Use single-stack DNS and update the configured count when changing scale. On complete failure the last view is marked disconnected. Check DNS, mounted certificates, credentials and connectivity. See the [fault drill](../benchmarks/live/README.md).
+
+## Investigate one worker at /dashboard/instance
+
+Instance details describe the worker serving the route. Use a sticky route or direct pod connection for a specific worker. The trend restarts when the serving pod changes.
 
 - **Healthy** means successful request P95 is within the configured target and the observed window contains no failures. The image window covers the most recent 60 seconds, capped at 256 predictions. P95 is nearest rank over successful predictions, including admission. It excludes network time, payload parsing and response delivery. Low traffic makes P95 noisy. Idle means no recent samples. No minimum traffic is assumed.
 - **Degraded** means recent prediction failures or stale video streams. Choose **Inspect failures**, select a request, then look up its ID in upstream logs. A stage identifies where execution stopped. Queue and inference share a span because a batch can contain several requests.
@@ -43,7 +53,7 @@ The latest 256 prediction records are held in process memory until evicted or re
 
 ## Fleet history on OpenShift
 
-Use **Fleet history** in the authenticated service dashboard. Select the interval (up to seven days per query), compare pod activity, click a time bucket to zoom, select a pod and filter by outcome or exact ID. The selected record shows its version, transport, log time and per-request stages. Selecting the pod name in the detail view locates the same ID in that pod. Refresh explicitly to move a relative window. Live pod shows current readiness. History includes terminated pods and cannot identify quiet or unready replicas that produced no events.
+Use **History** in the authenticated service dashboard. Select the interval (up to seven days per query), compare pod activity, click a time bucket to zoom, select a pod and filter by outcome or exact ID. The selected record shows its version, transport, log time and per-request stages. Selecting the pod name in the detail view locates the same ID in that pod. Refresh explicitly to move a relative window. Live pod shows current readiness. History includes terminated pods and cannot identify quiet or unready replicas that produced no events.
 
 ### One-time target enrollment
 

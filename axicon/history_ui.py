@@ -2,7 +2,7 @@
 
 PAGE = """<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Fleet history · Axicon</title>
+<title>Fleet · Axicon</title>
 <style>
 *{box-sizing:border-box}
 :root{--ink:#192533;--sub:#536578;--rule:#d8dfe4;--teal:#006d69;--red:#b53227;--pale:#e8f5f2;--mono:ui-monospace,'SFMono-Regular',Consolas,monospace}
@@ -61,22 +61,28 @@ article{min-width:0}.inner{padding:16px 22px}
 footer{padding:12px 0 22px}#empty{padding:28px}
 @media(max-width:1000px){.layout{display:block}aside{border:0}aside .flex{padding:9px}#pods{display:flex;overflow:auto}.pod{min-width:205px;border-right:1px solid var(--rule);padding:12px}.spark{height:17px}.wrap small{display:none}}
 @media(max-width:730px){#split{display:block}#trace{border:0;border-top:1px solid var(--rule)}#rows{max-height:215px}.inner,#filters{padding:13px 8px}#stats{grid-template-columns:1fr 1fr;row-gap:12px}.stat:nth-child(3){border:none;padding:0}.stat strong{font-size:22px}#query{width:130px}#plot{gap:1px}#axis{font-size:10px}.wrap{gap:16px}.row{padding:10px 7px;gap:3px;grid-template-columns:62px 1fr 38px 76px;font-size:11px}#custom input{width:200px}.title{gap:7px}#filters button{padding:7px}#filters select{max-width:95px}}
+main a{color:var(--teal);text-underline-offset:3px}
+#alerts{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:10px 14px;background:var(--pale);border-left:3px solid var(--teal);margin-bottom:16px}
+#alerts.alert{background:#fff5e4;border-color:#ca600e}
+#alerts button{height:auto;text-align:left;padding:6px 10px;color:#843811;border-color:#ecc896}
+#trace a{display:block;margin:12px 0}
+[hidden]{display:none!important}
 </style>
-<header><div class="wrap"><b><svg width="24" height="20" viewBox="0 0 24 18"><path d="M0 17L9 1H13L4 17ZM7 17L16 1H20L11 17ZM14 17L19 8L21 12L18 17Z" fill="#77e0cb"/></svg>Axicon</b><a href="/dashboard">Live pod</a><a class="active" href="/dashboard/history">Fleet history</a><small>OpenShift Logging</small></div></header>
+<header><div class="wrap"><b><svg width="24" height="20" viewBox="0 0 24 18"><path d="M0 17L9 1H13L4 17ZM7 17L16 1H20L11 17ZM14 17L19 8L21 12L18 17Z" fill="#77e0cb"/></svg>Axicon</b><a id="liveTab" href="/dashboard">Fleet live</a><a id="historyTab" href="/dashboard/history">History</a><small id="clock">OpenShift Logging</small></div></header>
 <main>
-<div class="flex title"><div><h1 id="component">Fleet history</h1><small id="period"></small></div><div class="flex">
+<div class="flex title"><div><h1 id="component">Fleet history</h1><small id="period"></small></div><div class="flex" id="liveControls" hidden><button id="pause">Pause</button><a href="/dashboard/instance">Instance details</a></div><div class="flex" id="historyControls">
 <button id="back" hidden>Reset zoom</button><select id="range" aria-label="Time range"><option value="15">Last 15 minutes</option><option value="60">Last hour</option><option value="360">Last 6 hours</option><option value="1440">Last 24 hours</option><option value="10080">Last 7 days</option><option value="custom">Custom range</option></select><button id="apply">Refresh</button></div></div>
 <div id="custom" hidden><label>From<input type="datetime-local" id="from"></label> <label>To<input type="datetime-local" id="to"></label> <small>Local time</small></div>
-<p id="notice" role="alert" hidden></p>
+<div id="alerts" hidden></div><p id="notice" role="alert" hidden></p>
 <div id="board" hidden class="layout">
 <aside><div class="flex"><h2>Pods</h2><small id="podCount"></small></div><div id="pods"></div></aside>
 <article>
 <div class="inner"><div id="crumb"></div><div id="stats"></div>
-<div class="flex"><h2>Recorded traffic</h2><span class="legend"><i></i>Completed<i></i>Failed</span></div>
+<div class="flex"><h2 id="traffic">Recorded traffic</h2><span class="legend"><i></i>Completed<i></i>Failed</span></div>
 <div id="plot"></div><div id="axis"></div><div id="hint"></div></div>
 <div id="filters" class="flex"><h2 id="events">Requests</h2><div class="flex"><select id="outcome" aria-label="Outcome"><option value="">All results</option><option value="failed">Failed</option><option value="ok">Completed</option></select><input type="search" id="query" aria-label="Exact request ID" placeholder="Exact request ID"><button id="find">Find</button></div></div>
 <div id="split"><div><div id="rows"></div><div class="flex" id="paging"><small id="page"></small><div><button id="prev">Previous</button> <button id="next">Next</button></div></div></div><div id="trace"></div></div>
-</article></div><footer><small>Log timestamps in local time. Only pods with recorded activity appear. Counts may lag while logs arrive.</small></footer></main>
+</article></div><footer><small id="foot">Log timestamps in local time. Only pods with recorded activity appear. Counts may lag while logs arrive.</small></footer></main>
 <script>
 const $=id=>document.getElementById(id),sum=arr=>arr.reduce((a,b)=>a+b,0),fmt=x=>x.toLocaleString('en-US');
 const stamp=t=>new Date(t).toTimeString().slice(0,8),when=t=>new Date(t).toLocaleDateString('en-GB',{day:'numeric',month:'short'})+' '+stamp(t);
@@ -84,6 +90,75 @@ const local=t=>new Date(t-new Date(t).getTimezoneOffset()*60000).toISOString().s
 const add=(p,tag,text,cls='')=>{const n=document.createElement(tag);n.textContent=text;n.className=cls;p.append(n);return n};
 const total=p=>sum(p.ok)+sum(p.failed),fail=p=>sum(p.failed);
 let data,pod='',pages=[''],index=0,version=0,request=0,original,filters={};
+const live=LIVE_FLAG,withHistory=HISTORY_FLAG,ctx=new URLSearchParams(location.hash.slice(1));
+let paused=false,polling=false;
+pod=ctx.get('pod')||'';
+$('query').value=ctx.get('id')||'';$('outcome').value=ctx.get('outcome')||'';
+function link(toLive,where=pod,id=$('query').value,start=0,end=0){
+ const values=new URLSearchParams({pod:where,id,outcome:$('outcome').value});
+ if(start&&end){values.set('start',start);values.set('end',end)}
+ return (toLive?'/dashboard':'/dashboard/history')+'#'+values
+}
+function sync(){
+ $('liveTab').href=link(true);$('historyTab').href=link(false);
+}
+function pause(value){
+ paused=value;$('pause').textContent=value?'Resume live':'Pause';
+ $('clock').textContent=value?'Paused':'Live · 2s';if(!value)sync();
+}
+function liveRows(q){
+ const rows=data.pods.filter(p=>!q.pod||p.name===q.pod).flatMap(p=>p.rows.map(r=>({...r,version:p.version,pod:p.name,ts:r.time*1e6})))
+ .filter(r=>(!q.outcome||q.outcome===(r.failed?'failed':'ok'))&&(!q.request_id||q.request_id===r.id)).sort((a,b)=>b.time-a.time);
+ const offset=Number(q.cursor||0);
+ return {rows:rows.slice(offset,offset+100),cursor:offset+100<rows.length?String(offset+100):''}
+}
+function fleetStatus(){
+ const a=$('alerts');a.replaceChildren();const trouble=data.pods.filter(p=>p.alerts.length);
+ const eligible=data.pods.filter(p=>p.compared);
+ const risks=data.pods.filter(p=>p.p95>data.target||fail(p)>0);
+ a.className=trouble.length||data.missing||risks.length?'alert':'';
+ const message=data.missing?'Partial coverage':trouble.length?'Replica alerts':risks.length?'Service warnings':eligible.length?'No outliers detected':'Waiting for comparable traffic';
+ add(a,'b',message);
+ if(data.missing)add(a,'span',data.missing+' missing · '+data.pods.length+' responding');
+ if(!trouble.length)add(a,'span',risks.length?risks.length+' pods with failures or P95 above target':eligible.length?eligible.length+' pods compared · same model version':'Need 3 ready replicas with at least 20 events each');
+ for(const p of trouble){
+  const b=add(a,'button',p.name+' · '+p.alerts.join(' / '));
+  b.onclick=()=>{$('outcome').value=fail(p)?'failed':'';$('query').value='';choose(p.name)}
+ }
+}
+async function poll(){
+ if(paused||polling||document.hidden)return;
+ polling=true;
+ try{
+  const res=await fetch('/dashboard/fleet',{cache:'no-store',signal:AbortSignal.timeout(7000)});
+  if(!res.ok)throw Error('Fleet unavailable. Check DNS and peer connectivity.');
+  const snapshot=await res.json();if(paused)return;
+  data=snapshot;
+  $('component').textContent=data.component;
+  $('period').textContent=stamp(data.start)+' – '+stamp(data.end)+' · Last 30 complete seconds · P95 target '+data.target+' ms';
+  $('board').hidden=false;fleetStatus();warn();
+  const offset=$('rows').scrollTop,left=$('pods').scrollLeft,top=$('pods').scrollTop;
+  choose(pod);
+  $('rows').scrollTop=offset;$('pods').scrollLeft=left;$('pods').scrollTop=top
+ }catch(e){warn('Disconnected · '+e.message+' Showing the last available sample.')}
+ finally{polling=false}
+}
+function init(){
+ $('clock').textContent=live?'Live · 2s':'OpenShift Logging';
+ $('liveTab').classList.toggle('active',live);$('historyTab').classList.toggle('active',!live);
+ $('historyTab').hidden=!withHistory;$('historyControls').hidden=live;$('liveControls').hidden=!live;
+ $('alerts').hidden=!live;
+ if(live){
+  $('traffic').textContent='Events per second';
+  $('foot').textContent='30-second totals · P95 from successful samples (up to 512/s per pod) · Latest 256 traces per pod · Select a request to freeze the view.';
+  $('pause').onclick=()=>{pause(!paused);if(!paused)poll()};
+  $('component').textContent='Reading live replicas…';
+  poll();setInterval(poll,2000)
+ }else if(ctx.has('start')&&ctx.has('end')){
+  const start=Number(ctx.get('start')),end=Number(ctx.get('end'));
+  original={start:end-900000,end};load(start,end)
+ }else refresh()
+}
 function warn(text=''){$('notice').hidden=!text;$('notice').textContent=text}
 async function fetchData(path,params){
  const r=await fetch('/dashboard/history/'+path+'?'+new URLSearchParams(params),{cache:'no-store',signal:AbortSignal.timeout(20000)});
@@ -106,19 +181,21 @@ async function load(start,end){
   $('back').hidden=start===original.start&&end===original.end;
   if(!data.pods.length){warn('No recorded events. Check the time range, forwarding and retention.');return}
   $('board').hidden=false;
-  choose(data.pods.some(p=>p.name===pod)?pod:'')
+  choose(pod)
  }catch(e){if(id===version){$('period').textContent='No data loaded';warn(e.message)}}
 }
 function choose(name){
  pod=name;const pods=data.pods,all={name:'',ok:[],failed:[]};
  for(const k of ['ok','failed'])all[k]=pods[0][k].map((_,i)=>sum(pods.map(p=>p[k][i])));
+ const absent=name&&!pods.some(p=>p.name===name);if(absent)pod='';
  const active=pods.find(p=>p.name===name)||all;
- $('podCount').textContent=pods.length+' recorded';$('pods').replaceChildren();
+ $('podCount').textContent=pods.length+(live?' responding':' recorded');$('pods').replaceChildren();
  for(const p of [all,...pods]){
   const b=add($('pods'),'button','','pod'+(p===active?' active':''));
   b.onclick=()=>choose(p.name);b.setAttribute('aria-pressed',p===active);
   add(b,'b',p.name||'All pods');const sub=add(b,'div','','flex');
   add(sub,'span',fmt(total(p))+' events');add(sub,'span',fmt(fail(p))+' failed',fail(p)?'error':'muted');
+  if(live&&p.name)add(b,'small',(p.alerts.length?'⚠  ':'')+'P95 '+(p.p95==null?'—':p.p95.toFixed(1)+' ms'),p.alerts.length?'error':'');
   const spark=add(b,'div','','spark'),top=Math.max(...p.ok.map((n,i)=>n+p.failed[i]),1);
   p.ok.forEach((n,i)=>add(spark,'i','',p.failed[i]?'fail':'').style.height=(n+p.failed[i])*100/top+'%')
  }
@@ -126,34 +203,37 @@ function choose(name){
  add(crumb,'span','  /  '+(pod||'All pods'));
  const count=total(active),bad=fail(active);
  $('stats').replaceChildren();
- for(const [title,value,red] of [['Total events',fmt(count)],['Completed',fmt(count-bad)],['Failed',fmt(bad),bad],['Failure rate',count?(bad*100/count).toFixed(2)+'%':'—',bad]]){
+ const worst=pod?active.p95:Math.max(...pods.map(p=>p.p95||0));
+ const metrics=live?[['Events / s · 30s',(count/30).toFixed(1)],[pod?'P95':'Worst pod P95',worst?worst.toFixed(1)+' ms':'—',worst>data.target]]:[['Total events',fmt(count)],['Completed',fmt(count-bad)]];
+ for(const [title,value,red] of [...metrics,['Failed',fmt(bad),bad],['Failure rate',count?(bad*100/count).toFixed(2)+'%':'—',bad]]){
   const n=add($('stats'),'div','','stat');add(n,'small',title);add(n,'strong',value,red?'error':'')
  }
  const plot=$('plot');plot.replaceChildren();
  const high=Math.max(3,Math.ceil(Math.max(...active.ok.map((v,i)=>v+active.failed[i]))/3)*3);
  for(let n=1;n<=3;n++)add(plot,'label',fmt(n*high/3)).style.top=(3-n)*100/3+'%';
- const hint=()=>$('hint').textContent=data.width>=1000?'Select a time bucket to zoom in.':'Each bar represents '+data.width+' ms.';
+ const hint=()=>$('hint').textContent=live?(withHistory?'Select a second to open it in history.':'Each bar represents one second.'):data.width>=1000?'Select a time bucket to zoom in.':'Each bar represents '+data.width+' ms.';
  hint();plot.onmouseleave=hint;
  active.ok.forEach((v,i)=>{
   const n=active.failed[i],b=add(plot,'button','','bin'),start=data.start+i*data.width;
   add(b,'i','').style.height=n*100/high+'%';add(b,'i','').style.height=v*100/high+'%';
   const desc=when(start)+' – '+stamp(start+data.width)+' · '+v+' completed · '+n+' failed';
   b.setAttribute('aria-label',desc);b.onmouseenter=b.onfocus=()=>$('hint').textContent=desc;
-  b.onclick=()=>{if(data.width>=1000)load(start,start+data.width)}
+  b.onclick=()=>{if(live){if(withHistory)location.href=link(false,pod,$('query').value,start,start+data.width);return}if(data.width>=1000)load(start,start+data.width)}
  });
  $('axis').replaceChildren();for(let i=0;i<=4;i++){
   let t=data.start+i*(data.end-data.start)/4;
   add($('axis'),'span',data.end-data.start>=86400000?when(t).slice(0,-3):stamp(t))
  }
- $('query').value='';$('outcome').value='';search()
+ search();if(absent)warn(name+' unavailable in this window. Showing all pods.')
 }
 function search(){
+ sync();
  pages=[''];filters={start:data.start,end:data.end,pod,outcome:$('outcome').value,request_id:$('query').value};list(0)
 }
 async function list(i){
  const id=++request;warn();$('rows').replaceChildren();$('trace').replaceChildren();$('page').textContent='Loading…';$('prev').disabled=$('next').disabled=true;
  try{
-  const res=await fetchData('requests',{...filters,cursor:pages[i]});if(id!==request)return;
+  const res=live?liveRows({...filters,cursor:pages[i]}):await fetchData('requests',{...filters,cursor:pages[i]});if(id!==request)return;
   index=i;pages[i+1]=res.cursor;
   $('page').textContent='Page '+(i+1)+' · '+res.rows.length+' records';
   $('prev').disabled=!i;$('next').disabled=!res.cursor;
@@ -162,7 +242,7 @@ async function list(i){
    const n=add(host,r?'button':'div','','row'+(r?'':' head'));
    values.forEach((v,j)=>add(n,'span',v,r?.failed&&j===2?'error':''));
    if(!r)return;
-   n.onclick=()=>{host.querySelector('.active')?.classList.remove('active');n.classList.add('active');trace(r)};
+   n.onclick=e=>{if(live&&e.isTrusted){pause(true);$('historyTab').href=link(false,r.pod,r.id)}if(!live&&e.isTrusted)$('liveTab').href=link(true,r.pod,r.id);host.querySelector('.active')?.classList.remove('active');n.classList.add('active');trace(r)};
    if(!host.querySelector('.active'))n.click()
   }
   row(['Time','Request / frame','Code','Duration']);
@@ -172,6 +252,8 @@ async function list(i){
 }
 function trace(r){
  const panel=$('trace');panel.replaceChildren();add(panel,'h2',r.id);
+ if(live&&withHistory)add(panel,'a','Open in history').href=link(false,r.pod,r.id);
+ if(!live&&FLEET_FLAG)add(panel,'a','Find in live window').href=link(true,r.pod,r.id);
  add(panel,'button',r.pod).onclick=()=>{choose(r.pod);$('query').value=r.id;search()};
  add(panel,'p',when(Number(r.ts)/1e6)+' · '+r.transport+' · v'+r.version,'muted');
  add(panel,'p',r.failed?r.failed+' failed · '+r.code:'Completed · '+r.code,r.failed?'error':'');
@@ -185,6 +267,18 @@ function trace(r){
 $('range').onchange=()=>{const custom=$('range').value==='custom';$('custom').hidden=!custom;$('apply').textContent=custom?'Apply':'Refresh';if(!custom)refresh()};
 $('apply').onclick=refresh;$('back').onclick=()=>load(original.start,original.end);
 $('find').onclick=$('outcome').onchange=search;$('query').onkeydown=e=>{if(e.key==='Enter')search()};
-$('prev').onclick=()=>list(index-1);$('next').onclick=()=>list(index+1);
-$('from').value=local(Date.now()-3600000);$('to').value=local(Date.now());refresh()
+$('prev').onclick=()=>list(index-1);$('next').onclick=()=>{if(live)pause(true);list(index+1)};
+$('from').value=local(Date.now()-3600000);$('to').value=local(Date.now());sync();init()
 </script></html>"""
+
+
+def fleet_page(live):
+    import os
+
+    fleet = bool(os.getenv("AXICON_LIVE_DNS"))
+    return (
+        PAGE.replace("LIVE_FLAG", str(live).lower())
+        .replace("HISTORY_FLAG", str(bool(os.getenv("AXICON_LOKI_URL"))).lower())
+        .replace("FLEET_FLAG", str(fleet).lower())
+        .replace(">Fleet live<", ">Fleet live<" if fleet else ">Live pod<")
+    )

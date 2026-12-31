@@ -250,6 +250,70 @@ def manifests(plan, image):
                 },
             }
         )
+    if plan["replicas"] > 1 or plan.get("history"):
+        peer = c.name + "-live"
+        ns = plan["namespace"]
+        ca = peer + "-ca"
+        secret = peer + "-tls"
+        docs.extend(
+            [
+                dict(
+                    apiVersion="v1",
+                    kind="Service",
+                    metadata=dict(
+                        name=peer,
+                        namespace=ns,
+                        annotations={
+                            "service.beta.openshift.io/serving-cert-secret-name": secret
+                        },
+                    ),
+                    spec=dict(
+                        clusterIP="None",
+                        publishNotReadyAddresses=True,
+                        selector=dep["selector"]["matchLabels"],
+                        ports=[dict(name="https", port=8443, targetPort=8443)],
+                    ),
+                ),
+                dict(
+                    apiVersion="v1",
+                    kind="ConfigMap",
+                    metadata=dict(
+                        name=ca,
+                        namespace=ns,
+                        annotations={
+                            "service.beta.openshift.io/inject-cabundle": "true"
+                        },
+                    ),
+                ),
+            ]
+        )
+        pod["volumes"].append(
+            dict(
+                name="peer-tls",
+                projected=dict(
+                    sources=[
+                        dict(secret=dict(name=secret)),
+                        dict(
+                            configMap=dict(
+                                name=ca,
+                                items=[dict(key="service-ca.crt", path="ca.crt")],
+                            )
+                        ),
+                    ]
+                ),
+            )
+        )
+        container["ports"].append(dict(name="peer-https", containerPort=8443))
+        container["volumeMounts"].append(
+            dict(name="peer-tls", mountPath="/var/run/axicon-live", readOnly=True)
+        )
+        for k, v in dict(
+            DNS=f"{peer}.{ns}.svc",
+            CERT="/var/run/axicon-live",
+            CA="/var/run/axicon-live/ca.crt",
+            EXPECTED=str(plan["replicas"]),
+        ).items():
+            container["env"].append(dict(name="AXICON_LIVE_" + k, value=v))
     if history := plan.get("history"):
         h = History.model_validate(history)
         pod["serviceAccountName"] = h.reader
