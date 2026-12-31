@@ -1,0 +1,23 @@
+{
+  "engine": "onnx",
+  "input_shape": [
+    255,
+    255,
+    3
+  ],
+  "weights_sha256": "364ec936313d0fd1052c641b20cefd8153a2c1d89712f357f804f0119ab7ab90",
+  "model_sha256": "fd9294fbc4c11ba60fb65732c5a712b6821dc6d6a1a811ea13f41ad9e2821d33",
+  "max_delta": 0.0,
+  "matching_channels": 1.0,
+  "matching_pixels": 1.0,
+  "holdout": {
+    "tiles_s": 4.4062591628112004,
+    "p95_ms": 280.7140982033161,
+    "quality": {
+      "pixel_agreement": 1.0
+    },
+    "tune": "4dc2e629f9f23b818dd9b09ab78b8688c4ddb4d5c6b3acbc2cd27b7aa990b8e3",
+    "holdout": "6907a5bc2bcf12fb16831073ed4a456cd4f9a5351839db94f0bd74cbef693fea",
+    "weights": "43d6d6209b500fa953dec04ef7c9e9f4de0fc12a02211d0b5c502c9b60061fef"
+  }
+}
