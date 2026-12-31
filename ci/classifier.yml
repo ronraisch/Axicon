@@ -1,0 +1,21 @@
+# Include in a reviewed service repository with a preinstalled studio environment.
+# Supply protected TUNE_NPZ and HOLDOUT_NPZ file paths on the runner.
+axicon-classifier:
+  stage: build
+  script:
+    - axicon validate
+    - axicon matrix > matrix.json
+    - axicon release "$TUNE_NPZ" "$HOLDOUT_NPZ" --image "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA"
+    - test -s release/image/manifest.json
+    - (cd release/image && axicon validate)
+    - axicon --config release/image/axicon.yaml chart --image "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA"
+    - helm lint chart
+    - helm template release chart > openshift.yaml
+  artifacts:
+    expire_in: 7 days
+    paths:
+      - release/summary.json
+      - release/release.html
+      - release/trials.json
+      - matrix.json
+      - openshift.yaml
