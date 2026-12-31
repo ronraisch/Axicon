@@ -91,7 +91,7 @@ def init(path, backend, video=False):
             if video
             else ("[torch]" if torch else "")
         )
-        + "==0.4.0\n"
+        + "==0.5.0\n"
     )
     (root / "Containerfile").write_text("""ARG BASE=python:3.12-slim
 FROM ${BASE}
