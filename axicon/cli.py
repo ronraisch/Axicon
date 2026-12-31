@@ -33,6 +33,10 @@ def main():
     pkg = commands.add_parser("package")
     pkg.add_argument("--output", default="image")
     pkg.add_argument("--include", action="append", default=[])
+    crops = commands.add_parser("crops")
+    crops.add_argument("--source", required=True)
+    crops.add_argument("--host", default="127.0.0.1")
+    crops.add_argument("--port", default=8081, type=int)
     a = p.parse_args()
     if a.cmd == "init":
         from .starter import init
@@ -50,6 +54,11 @@ def main():
         p.error("batch exceeds capacity or Triton needs batch=1")
     if c.engine == "onnx" and c.device != "cpu":
         p.error("use Triton for GPU ONNX")
+    if a.cmd == "crops":
+        import uvicorn
+        from .crops import crop_app
+
+        return uvicorn.run(crop_app(c, a.source), host=a.host, port=a.port)
     if a.cmd == "package":
         from .package import package
 
