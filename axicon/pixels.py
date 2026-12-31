@@ -31,22 +31,50 @@ def raster(root, r, c, cache, handles):
             old.close()
             handles.discard(old)
         cache.path = None
-        cache.ds = rasterio.open(path, driver="GTiff", sharing=False)
+        cache.frame = None
+        drivers = {
+            ".tif": "GTiff",
+            ".tiff": "GTiff",
+            ".jpg": "JPEG",
+            ".jpeg": "JPEG",
+            ".png": "PNG",
+            ".webp": "WEBP",
+            ".jp2": "JP2OpenJPEG",
+            ".j2k": "JP2OpenJPEG",
+        }
+        driver = drivers.get(Path(key).suffix.lower(), "GTiff")
+        cache.ds = rasterio.open(path, driver=driver, sharing=False)
         handles.add(cache.ds)
         cache.path = path
     ds = cache.ds
-    if w.x + w.width <= ds.width and w.y + w.height <= ds.height:
-        x = ds.read(c.bands, window=Window(w.x, w.y, w.width, w.height), masked=True)
+    width = min(ds.width - w.x, w.width)
+    height = min(ds.height - w.y, w.height)
+    if min(width, height) <= 0:
+        raise ValueError("outside raster")
+    if any(ds.dtypes[i - 1] != c.dtype for i in c.bands):
+        raise ValueError("source dtype mismatch")
+    # Sequential codecs can decode most of the image to serve each small crop.
+    # Cache only bounded, immutable frames. GTiff stays windowed for COG ranges.
+    budget = c.decode_cache_mb * 1024**2
+    estimate = ds.width * ds.height * len(c.bands) * (1 + np.dtype(c.dtype).itemsize)
+    if ds.driver in {"JPEG", "PNG", "WEBP", "JP2OpenJPEG"} and estimate <= budget:
+        if cache.frame is None:
+            cache.frame = ds.read(c.bands, masked=True)
+        x = cache.frame[:, w.y : w.y + height, w.x : w.x + width].copy()
     else:
-        if w.x >= ds.width or w.y >= ds.height:
-            raise ValueError("outside raster")
-        x = ds.read(
-            c.bands,
-            window=Window(w.x, w.y, w.width, w.height),
-            masked=True,
-            boundless=True,
-        )
-    return Tile(x.filled(0), ~np.ma.getmaskarray(x).any(axis=0))
+        x = ds.read(c.bands, window=Window(w.x, w.y, width, height), masked=True)
+    valid = (
+        np.ones((height, width), bool)
+        if x.mask is np.ma.nomask
+        else ~np.ma.getmaskarray(x).any(axis=0)
+    )
+    if (height, width) == (w.height, w.width):
+        return Tile(x.filled(0), valid)
+    pixels = np.zeros((len(c.bands), w.height, w.width), dtype=x.dtype)
+    mask = np.zeros((w.height, w.width), bool)
+    pixels[:, :height, :width] = x.filled(0)
+    mask[:height, :width] = valid
+    return Tile(pixels, mask)
 
 
 class Pixels:
@@ -55,7 +83,7 @@ class Pixels:
         self.cache = local()
         self.handles = set()
         self.pool = ThreadPoolExecutor(
-            max_workers=min(c.capacity, 4), thread_name_prefix="raster"
+            max_workers=min(c.capacity, c.raster_workers), thread_name_prefix="raster"
         )
         self.client = httpx.AsyncClient(follow_redirects=False)
         self.plugins = {}
@@ -100,15 +128,23 @@ class Pixels:
                 resp.raise_for_status()
                 if resp.headers.get("X-Revision") != r.revision:
                     raise ValueError("revision mismatch")
+                fmt = resp.headers.get("X-Mask", "none")
+                if fmt not in ("none", "u8"):
+                    raise ValueError("unsupported mask")
+                size = n + (int(np.prod(c.size)) if fmt == "u8" else 0)
                 async for chunk in resp.aiter_bytes():
-                    if len(data) + len(chunk) > n:
+                    if len(data) + len(chunk) > size:
                         raise ValueError("oversize")
                     data.extend(chunk)
+            if len(data) != size:
+                raise ValueError("truncated response")
             t = Tile(
-                np.frombuffer(data, dtype=np.dtype(c.dtype).newbyteorder("<")).reshape(
-                    shape
-                ),
-                np.ones(c.size, bool),
+                np.frombuffer(
+                    memoryview(data)[:n], dtype=np.dtype(c.dtype).newbyteorder("<")
+                ).reshape(shape),
+                np.ones(c.size, bool)
+                if fmt == "none"
+                else np.frombuffer(data, offset=n, dtype=np.bool_).reshape(c.size),
             )
         else:
             t = await asyncio.get_running_loop().run_in_executor(
