@@ -18,6 +18,7 @@ from pydantic import ValidationError
 from . import Request
 from .engine import Engine
 from .pixels import Pixels
+from .fetch import FetchError
 
 
 class Runtime:
@@ -110,6 +111,11 @@ class Runtime:
                     }
         except HTTPException:
             raise
+        except FetchError as exc:
+            raise HTTPException(
+                504 if exc.reason == "deadline" else (503 if exc.retryable else 502),
+                dict(stage="fetch", reason=exc.reason, retryable=exc.retryable),
+            ) from None
         except TimeoutError:
             raise HTTPException(504, "timeout") from None
         except Exception:
@@ -144,6 +150,7 @@ class Runtime:
                 model_version=r.model_version,
                 status="error",
                 code=e.status_code,
+                detail=e.detail,
             )
         try:
             with self.stage.labels("publish").time():
@@ -168,7 +175,7 @@ class Runtime:
     async def lifespan(self, app):
         self.engine = Engine(self.c)
         self.engine.warm()
-        self.pixels = Pixels(self.c)
+        self.pixels = Pixels(self.c, self.registry)
         task = asyncio.create_task(self.batches())
         tag = None
         try:
