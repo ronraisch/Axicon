@@ -2,7 +2,13 @@
 
 Turn a computer vision algorithm into an inference worker. One model class drives local benchmarking, HTTP and RabbitMQ. Python 3.12+. Early release. Validate your hardware and cluster before production.
 
-## Axicon Studio · 0.5
+## Research handoff · 0.6
+
+[Start with a messy notebook · עברית](examples/notebook/README.md) · [Deployment decisions and setup](docs/operations.md) · [CPU comparisons](benchmarks/tasks/README.md)
+
+Use `axicon inspect` to scan notebooks without running cells. Convert a reviewed single-mask prompt call or a supported package protocol for detection, segmentation, dense optical flow or tracking. Use `axicon commission` to create a dedicated Git repository with integration contracts, GitLab CI and an authenticated OpenShift dashboard. The generated pipeline requires platform setup and independent reference fixtures.
+
+## Axicon Studio
 
 From this checkout, use a trusted local workspace with reviewed model code.
 
