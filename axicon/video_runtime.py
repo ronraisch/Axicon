@@ -203,7 +203,6 @@ class Runner:
             self.changed.set()
 
     async def take(self):
-        v = self.v
         until = None
         while True:
             self.changed.clear()
@@ -277,7 +276,7 @@ class Runner:
                 continue
             x, event = self.sessions[k].prepare(f)
             if event:
-                rows.append(dict(stream=k, event=event))
+                rows.append({"stream": k, "event": event})
             if x is None:
                 self.count(k, "window_skip")
                 continue
@@ -322,21 +321,21 @@ class Runner:
                         (f.timestamp - first) / max(0.000001, time.monotonic() - wall),
                     )
                 rows.append(
-                    dict(
-                        stream=k,
-                        index=f.index,
-                        epoch=f.epoch,
-                        timestamp=f.timestamp,
-                        pts=f.pts,
-                        time_base=f.time_base,
-                        delta=f.delta,
-                        skipped=f.skipped,
-                        origin=f.origin,
-                        original_size=f.original_size,
-                        result=out,
-                    )
+                    {
+                        "stream": k,
+                        "index": f.index,
+                        "epoch": f.epoch,
+                        "timestamp": f.timestamp,
+                        "pts": f.pts,
+                        "time_base": f.time_base,
+                        "delta": f.delta,
+                        "skipped": f.skipped,
+                        "origin": f.origin,
+                        "original_size": f.original_size,
+                        "result": out,
+                    }
                 )
-                rows.extend(dict(stream=k, event=e) for e in events)
+                rows.extend({"stream": k, "event": e} for e in events)
         return rows
 
     async def send(self, rows):
@@ -384,7 +383,7 @@ class Runner:
             for key, s in self.sessions.items():
                 event = await asyncio.to_thread(s.events.flush)
                 if event:
-                    await self.send([dict(stream=key, event=event)])
+                    await self.send([{"stream": key, "event": event}])
             self.finished = time.monotonic()
             return self.summary()
         finally:
@@ -396,18 +395,18 @@ class Runner:
 
     def summary(self):
         elapsed = (self.finished or time.monotonic()) - self.started
-        return dict(
-            seconds=elapsed,
-            frames=self.rows,
-            fps=self.rows / elapsed,
-            mean_batch=self.rows / max(1, self.batch_count),
-            streams={
-                k: dict(
-                    counts=dict(self.counts[k]),
-                    p95_ms=float(np.percentile(tuple(t), 95)) if t else None,
-                    stale=time.monotonic() - self.updated.get(k, self.started)
+        return {
+            "seconds": elapsed,
+            "frames": self.rows,
+            "fps": self.rows / elapsed,
+            "mean_batch": self.rows / max(1, self.batch_count),
+            "streams": {
+                k: {
+                    "counts": dict(self.counts[k]),
+                    "p95_ms": float(np.percentile(tuple(t), 95)) if t else None,
+                    "stale": time.monotonic() - self.updated.get(k, self.started)
                     > self.v.stale_seconds,
-                )
+                }
                 for k, t in self.times.items()
             },
-        )
+        }
