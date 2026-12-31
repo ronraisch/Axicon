@@ -12,7 +12,7 @@ Python 3.12+  ·  NumPy  ·  PyTorch  ·  ONNX Runtime  ·  Triton gRPC  ·  Ear
 
 ## Ship this model
 
-[Try the original SAM notebook](examples/ship/README.md) in **Studio → Ship**. An agent prepares a reviewed profile once. One click runs the selected research cells, builds a package, starts a local API and checks its output against the original. With organizational bindings it also generates a separate Git repository, two contracts, GitLab CI and OpenShift manifests for review.
+[Try the original SAM notebook](examples/ship/README.md) in **Studio → Ship**. Choose a research folder and click **Scan folder**. Studio can generate ship.yaml directly from a SAM-style prompt notebook or an RF-DETR-style detection package. Select a prompt or sample if needed and review the generated profile. One click runs the selected research cells, builds a package, starts a local API and checks its output against the original. With organizational bindings it also generates a separate Git repository, two contracts, GitLab CI and OpenShift manifests for review.
 
 The preview runs on loopback. Remote rollout stays behind the existing CI approvals.
 
