@@ -203,8 +203,9 @@ def build(root, monitor=None):
             "Run only reviewed projects. Paths are relative to the selected workspace. Data stays local unless you enable an external integration."
         )
         with gr.Tab("Ship", id="ship"):
-            from .ship import Shipper, prepare
             import html
+
+            from .ship import Shipper, prepare
 
             launcher = Shipper(root)
 
@@ -223,7 +224,11 @@ def build(root, monitor=None):
                         + (
                             f"cell {recipe.cell}"
                             if recipe.cell is not None
-                            else "frozen suite"
+                            else (
+                                Path(recipe.sample).name
+                                if recipe.sample
+                                else "frozen suite"
+                            )
                         ),
                     )
                 except Exception as e:
@@ -237,6 +242,35 @@ def build(root, monitor=None):
             if (root / "ship.yaml").is_file():
                 profiles.insert(0, "ship.yaml")
             first = profiles[0] if len(profiles) == 1 else None
+            from . import autoship
+
+            with gr.Row():
+                folder = gr.Textbox(label="Research folder", value=".")
+                device = gr.Radio(["cpu", "cuda"], value="cpu", label="Preview device")
+                scan_project = gr.Button("Scan folder")
+            with gr.Row():
+                selected = gr.Dropdown(
+                    label="Model and reference", choices=[], interactive=True
+                )
+                generate = gr.Button("Create profile")
+
+            def inspect_folder(folder, device):
+                try:
+                    items = list(autoship.options(root, folder, device))
+                    return gr.Dropdown(
+                        choices=items, value=items[0] if len(items) == 1 else None
+                    )
+                except Exception as e:
+                    raise gr.Error(str(e)) from e
+
+            def write_profile(folder, device, item):
+                try:
+                    path = autoship.create(root, folder, device, item)
+                    return gr.Dropdown(choices=[*profiles, path], value=path)
+                except Exception as e:
+                    raise gr.Error(str(e)) from e
+
+            scan_project.click(inspect_folder, [folder, device], selected)
             with gr.Row():
                 with gr.Column(scale=3, elem_id="ship-left"):
                     summary = gr.HTML(
@@ -254,6 +288,7 @@ def build(root, monitor=None):
                         label="Reviewed release profile",
                         elem_id="ship-profile",
                     )
+                    generate.click(write_profile, [folder, device, selected], choice)
                     choice.change(describe, choice, summary)
                     launch = gr.Button(
                         "Ship this model", variant="primary", elem_id="ship-model"
@@ -616,8 +651,8 @@ def build(root, monitor=None):
                 check,
             )
         with gr.Tab("07   הפעלה"):
-            from .organization import QUESTIONS, read, contract, resolve
             from . import Config
+            from .organization import QUESTIONS, contract, read, resolve
 
             gr.Markdown(
                 "### בחירת שירותים מהקטלוג הארגוני\nהבחירה חלה על תיקיית השירות ממסך Import. אין להזין סיסמאות או מפתחות. שירות חדש נרשם פעם אחת בקטלוג באמצעות הפניה ל־Secret."
