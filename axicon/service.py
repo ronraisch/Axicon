@@ -17,6 +17,7 @@ from pydantic import ValidationError
 
 from . import Request
 from .engine import Engine
+from .observe import span
 from .pixels import Pixels
 from .fetch import FetchError
 
@@ -60,7 +61,7 @@ class Runtime:
             import numpy as np
 
             try:
-                with self.stage.labels("infer").time():
+                with self.stage.labels("infer").time(), span("infer"):
                     results = await asyncio.to_thread(
                         lambda: self.engine.run(np.stack([x for x, _ in items]))
                     )
@@ -85,15 +86,23 @@ class Runtime:
             if transport == "http" and self.slots.locked():
                 raise HTTPException(429, "busy")
             async with self.slots:
-                with self.busy.track_inprogress(), self.stage.labels("total").time():
-                    with self.stage.labels("fetch").time():
+                with (
+                    self.busy.track_inprogress(),
+                    self.stage.labels("total").time(),
+                    span("total"),
+                ):
+                    with self.stage.labels("fetch").time(), span("fetch"):
                         tile = await asyncio.wait_for(self.pixels.read(r), c.timeout)
-                    with self.stage.labels("pre").time():
+                    with self.stage.labels("pre").time(), span("pre"):
                         x = await asyncio.to_thread(self.engine.model.preprocess, tile)
                     f = asyncio.get_running_loop().create_future()
                     await self.queue.put((x, f))
-                    out = await asyncio.wait_for(f, c.timeout)
-                    with self.stage.labels("post").time():
+                    with (
+                        self.stage.labels("queue_and_infer").time(),
+                        span("queue_and_infer"),
+                    ):
+                        out = await asyncio.wait_for(f, c.timeout)
+                    with self.stage.labels("post").time(), span("post"):
                         result = await asyncio.to_thread(
                             self.engine.model.postprocess, out, tile
                         )
@@ -153,7 +162,7 @@ class Runtime:
                 detail=e.detail,
             )
         try:
-            with self.stage.labels("publish").time():
+            with self.stage.labels("publish").time(), span("publish"):
                 await self.channel.default_exchange.publish(
                     aq.Message(
                         json.dumps(result).encode(),
@@ -174,9 +183,13 @@ class Runtime:
     @asynccontextmanager
     async def lifespan(self, app):
         self.engine = Engine(self.c)
+        self.engine.stage = self.stage
         self.engine.warm()
         self.pixels = Pixels(self.c, self.registry)
-        task = asyncio.create_task(self.batches())
+        tasks = [
+            asyncio.create_task(self.batches())
+            for _ in range(self.c.capacity if self.c.engine == "triton" else 1)
+        ]
         tag = None
         try:
             if self.c.amqp:
@@ -203,8 +216,9 @@ class Runtime:
                     await asyncio.gather(*pending, return_exceptions=True)
             if self.connection:
                 await self.connection.close()
-            task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
             await self.pixels.close()
 
 
