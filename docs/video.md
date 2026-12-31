@@ -87,3 +87,11 @@ No input FPS configuration is needed for timestamped streams. For custom feeds y
 - Compare source FPS in the stream inspector with throughput in the service header. Grafana exposes source rate separately from decode and inference throughput. Faster-than-real-time offline replay changes throughput without changing source FPS.
 
 See tests/test_video.py for a generated VFR MP4, a simultaneous constant-rate stream, a sampling test and a live plugin with discontinuities.
+
+### ByteTrack and BoT-SORT at variable frame rates
+
+Use the tracking extra. Set `video.tracker` to `byte` or `bot`. Each session passes absolute source timestamps in seconds to trackers 2.7.2 or later within 2.x. The tracker uses elapsed time for motion prediction and lost-track expiry. Its nominal frame rate stays fixed during a session so that velocity units stay consistent. BoT-SORT receives BGR frames for camera motion compensation. ByteTrack only needs detections and timestamps.
+
+Use `video.track_lost_seconds` to set how long a missing identity remains eligible for association (default 1.0). The upstream API accepts integer units of 1/30 second, rounded up here. For very short budgets a just-matched track can get the library's minimum grace of 1.5 nominal periods. Expiry is evaluated on updates. A reconnect or a gap exceeding reset_seconds resets the session regardless of the buffer. A matching ID still depends on the predicted location and association thresholds. Keep confirmation thresholds in frames and choose the time budget using annotated clips from the intended source.
+
+See the [controlled VFR comparison](../benchmarks/vfr/README.md).

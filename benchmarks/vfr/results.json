@@ -1,0 +1,178 @@
+[
+  {
+    "video": "vtest.avi",
+    "tracker": "byte",
+    "clock": "fixed",
+    "masked": false,
+    "gt": 50,
+    "assigned": 43,
+    "idtp": 31,
+    "idf1": 66.67,
+    "id_changes": 4
+  },
+  {
+    "video": "vtest.avi",
+    "tracker": "byte",
+    "clock": "pts",
+    "masked": false,
+    "gt": 50,
+    "assigned": 47,
+    "idtp": 40,
+    "idf1": 82.47,
+    "id_changes": 1
+  },
+  {
+    "video": "vtest.avi",
+    "tracker": "byte",
+    "clock": "fixed",
+    "masked": true,
+    "gt": 50,
+    "assigned": 35,
+    "idtp": 25,
+    "idf1": 58.82,
+    "id_changes": 4
+  },
+  {
+    "video": "vtest.avi",
+    "tracker": "byte",
+    "clock": "pts",
+    "masked": true,
+    "gt": 50,
+    "assigned": 39,
+    "idtp": 34,
+    "idf1": 76.4,
+    "id_changes": 1
+  },
+  {
+    "video": "vtest.avi",
+    "tracker": "bot",
+    "clock": "fixed",
+    "masked": false,
+    "gt": 50,
+    "assigned": 46,
+    "idtp": 33,
+    "idf1": 68.75,
+    "id_changes": 3
+  },
+  {
+    "video": "vtest.avi",
+    "tracker": "bot",
+    "clock": "pts",
+    "masked": false,
+    "gt": 50,
+    "assigned": 48,
+    "idtp": 33,
+    "idf1": 67.35,
+    "id_changes": 2
+  },
+  {
+    "video": "vtest.avi",
+    "tracker": "bot",
+    "clock": "fixed",
+    "masked": true,
+    "gt": 50,
+    "assigned": 38,
+    "idtp": 27,
+    "idf1": 61.36,
+    "id_changes": 3
+  },
+  {
+    "video": "vtest.avi",
+    "tracker": "bot",
+    "clock": "pts",
+    "masked": true,
+    "gt": 50,
+    "assigned": 40,
+    "idtp": 29,
+    "idf1": 64.44,
+    "id_changes": 2
+  },
+  {
+    "video": "people.mp4",
+    "tracker": "byte",
+    "clock": "fixed",
+    "masked": false,
+    "gt": 24,
+    "assigned": 23,
+    "idtp": 23,
+    "idf1": 97.87,
+    "id_changes": 0
+  },
+  {
+    "video": "people.mp4",
+    "tracker": "byte",
+    "clock": "pts",
+    "masked": false,
+    "gt": 24,
+    "assigned": 23,
+    "idtp": 23,
+    "idf1": 97.87,
+    "id_changes": 0
+  },
+  {
+    "video": "people.mp4",
+    "tracker": "byte",
+    "clock": "fixed",
+    "masked": true,
+    "gt": 24,
+    "assigned": 19,
+    "idtp": 19,
+    "idf1": 88.37,
+    "id_changes": 0
+  },
+  {
+    "video": "people.mp4",
+    "tracker": "byte",
+    "clock": "pts",
+    "masked": true,
+    "gt": 24,
+    "assigned": 19,
+    "idtp": 19,
+    "idf1": 88.37,
+    "id_changes": 0
+  },
+  {
+    "video": "people.mp4",
+    "tracker": "bot",
+    "clock": "fixed",
+    "masked": false,
+    "gt": 24,
+    "assigned": 24,
+    "idtp": 24,
+    "idf1": 100.0,
+    "id_changes": 0
+  },
+  {
+    "video": "people.mp4",
+    "tracker": "bot",
+    "clock": "pts",
+    "masked": false,
+    "gt": 24,
+    "assigned": 24,
+    "idtp": 24,
+    "idf1": 100.0,
+    "id_changes": 0
+  },
+  {
+    "video": "people.mp4",
+    "tracker": "bot",
+    "clock": "fixed",
+    "masked": true,
+    "gt": 24,
+    "assigned": 20,
+    "idtp": 20,
+    "idf1": 90.91,
+    "id_changes": 0
+  },
+  {
+    "video": "people.mp4",
+    "tracker": "bot",
+    "clock": "pts",
+    "masked": true,
+    "gt": 24,
+    "assigned": 20,
+    "idtp": 20,
+    "idf1": 90.91,
+    "id_changes": 0
+  }
+]

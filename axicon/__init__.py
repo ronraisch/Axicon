@@ -107,6 +107,7 @@ class Video(Strict):
     stride: PositiveInt = 1
     sync_ms: NonNegativeInt | None = None
     tracker: Literal["byte", "bot"] | None = None
+    track_lost_seconds: float = Field(1.0, gt=0, allow_inf_nan=False)
     heads: dict[str, str] = {}
     fast_model: str | None = None
     checkpoint_dir: str | None = None

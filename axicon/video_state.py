@@ -1,6 +1,7 @@
 """Per-camera temporal state, tracking and event clips."""
 
 import json
+import math
 import time
 import uuid
 from collections import deque
@@ -12,10 +13,12 @@ from . import StatefulVideoModel
 from .video_io import stack_batch
 
 
-def tracker(kind, rate):
+def tracker(kind, rate, lost_seconds=1.0):
     from trackers import BoTSORTTracker, ByteTrackTracker
 
-    return (ByteTrackTracker if kind == "byte" else BoTSORTTracker)(frame_rate=rate)
+    # The upstream buffer is expressed in 30 Hz units, even for VFR inputs.
+    cls = ByteTrackTracker if kind == "byte" else BoTSORTTracker
+    return cls(frame_rate=rate, lost_track_buffer=math.ceil(30 * lost_seconds))
 
 
 def tracks(engine, frame, rows):
@@ -26,7 +29,11 @@ def tracks(engine, frame, rows):
         confidence=np.array([r["score"] for r in rows], dtype=np.float32),
         class_id=np.array([r["class_id"] for r in rows], dtype=int),
     )
-    out = engine.update(detections, frame=frame.rgb(), timestamp=frame.timestamp)
+    # Keep the nominal rate stable. Both Kalman dt and lost time use source PTS.
+    kwargs = {}
+    if getattr(engine, "enable_cmc", False):
+        kwargs["frame"] = np.ascontiguousarray(frame.rgb()[:, :, ::-1])
+    out = engine.update(detections, timestamp=frame.timestamp, **kwargs)
     return [
         {
             "track_id": int(out.tracker_id[i]),
@@ -179,7 +186,9 @@ class Session:
                 self.resume = None
             if v.tracker:
                 self.tracker = tracker(
-                    v.tracker, f.fps if v.policy == "process_all" else v.fps
+                    v.tracker,
+                    f.fps if v.policy == "process_all" else v.fps,
+                    v.track_lost_seconds,
                 )
         else:
             event = None

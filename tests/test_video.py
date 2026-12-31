@@ -354,3 +354,45 @@ def test_live_variable_rate_and_gap(cfg, monkeypatch):
         assert seq[4]["source_fps"] == pytest.approx(50)
         assert stats["streams"][key]["counts"]["out_of_order"] == 2
         assert stats["streams"][key]["counts"]["timestamp_gap"] == 1
+
+
+@pytest.mark.parametrize("kind", ["byte", "bot"])
+def test_motion_and_expiry_by_source_time(kind):
+    pytest.importorskip("trackers")
+    from axicon.video_io import Frame
+    from axicon.video_state import tracker, tracks
+
+    def step(engine, t, detected=True):
+        f = Frame("a", 0, t, np.zeros((3, 128, 256), np.uint8), None, "seconds", 10)
+        rows = (
+            [{"xyxy": [20 + 50 * t, 10, 60 + 50 * t, 70], "score": 0.99, "class_id": 1}]
+            if detected
+            else []
+        )
+        return tracks(engine, f, rows)
+
+    def trained():
+        engine = tracker(kind, 10, lost_seconds=0.5)
+        for t in [0, 0.1, 0.2, 0.3]:
+            tid = step(engine, t)[0]["track_id"]
+        assert tid >= 0
+        return engine, tid
+
+    def displacement(dt):
+        engine, _ = trained()
+        estimator = engine.tracks[0].state_estimator
+        before = float(estimator.state_to_bbox().flatten()[0])
+        step(engine, 0.3 + dt, False)
+        return float(estimator.state_to_bbox().flatten()[0]) - before
+
+    short = displacement(0.05)
+    assert short > 0 and displacement(0.2) == pytest.approx(4 * short, rel=0.02)
+    for gap in (0.4, 0.7):
+        engine, tid = trained()
+        step(engine, 0.35, False)
+        result = step(engine, 0.3 + gap)
+        assert (result[0]["track_id"] == tid) == (gap < 0.5)
+    engine, tid = trained()
+    for t in np.arange(0.32, 0.69, 0.02):
+        step(engine, float(t), False)
+    assert step(engine, 0.7)[0]["track_id"] == tid
