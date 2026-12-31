@@ -1,0 +1,40 @@
+{
+  "seconds": 6.086357518994191,
+  "frames": 240,
+  "fps": 39.43245188127915,
+  "mean_batch": 3.9344262295081966,
+  "streams": {
+    "camera0": {
+      "counts": {
+        "decoded": 60,
+        "inferred": 60
+      },
+      "p95_ms": 66.39460779697401,
+      "stale": false
+    },
+    "camera1": {
+      "counts": {
+        "decoded": 60,
+        "inferred": 60
+      },
+      "p95_ms": 67.70102894734008,
+      "stale": false
+    },
+    "camera2": {
+      "counts": {
+        "decoded": 60,
+        "inferred": 60
+      },
+      "p95_ms": 68.1741337502899,
+      "stale": false
+    },
+    "camera3": {
+      "counts": {
+        "decoded": 60,
+        "inferred": 60
+      },
+      "p95_ms": 65.23229189951962,
+      "stale": false
+    }
+  }
+}
