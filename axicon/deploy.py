@@ -112,6 +112,10 @@ def resources(c, image, secret=None, pvc=None, monitor=True):
                 "sum(rate(axicon_batch_sum{@}[5m])) / sum(rate(axicon_batch_count{@}[5m]))",
             ),
             ("Scrape availability", "min(up{@})"),
+            (
+                "Pixel reads, splits and errors / second",
+                "sum by (source,event)(rate(axicon_pixel_events_total{@}[5m]))",
+            ),
             ("Inference batches / second", "sum(rate(axicon_batch_count{@}[5m]))"),
         ]
     ):
