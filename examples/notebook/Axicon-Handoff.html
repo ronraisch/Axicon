@@ -1,0 +1,79 @@
+<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Axicon | ממחברת לרכיב</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#172f3b;background:#f3f6f7;font:16px/1.55 system-ui,Arial,sans-serif}
+main{max-width:1000px;margin:auto;padding:2rem 4%}header,nav,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap}
+header{border-bottom:1px solid #cfdbdf;padding-bottom:1rem}header b{letter-spacing:3px;color:#075c56;font-size:1.25rem}h1{font-size:clamp(1.7rem,4vw,2.65rem);letter-spacing:-1.4px;margin:1rem 0 .25rem}
+h2{font-size:1.2rem;margin:0 0 .5rem}p{margin:.3rem 0 .85rem}small,.soft{color:#496170}article{background:white;border:1px solid #d8e1e4;border-radius:18px;padding:clamp(1rem,3vw,1.7rem);margin:.9rem 0}
+nav{margin:1.5rem 0;gap:6px;flex-wrap:nowrap}button,select{font:inherit;border:1px solid #c6d3d6;background:white;border-radius:10px;padding:.65rem .9rem;color:#173940;cursor:pointer}nav button{flex:1;padding:.6rem .15rem;font-size:.92rem}
+button:hover,select:hover{border-color:#09786c}button[aria-current=true],button.main{color:white;background:#09655f;border-color:#09655f}button:disabled{opacity:.42;cursor:default}
+.note,.warn{border-radius:12px;padding:.8rem 1rem;background:#def3ec;color:#105c4e;margin:.8rem 0}.warn{background:#fff0d8;color:#77470e}
+label{display:block;margin:.7rem 0;font-weight:600}select{display:block;margin-top:.4rem;width:100%;font-weight:400}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+pre{direction:ltr;text-align:left;font:14px/1.7 ui-monospace,monospace;background:#112f3d;color:#dafff7;padding:1.1rem;border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+code,bdi{direction:ltr;unicode-bidi:isolate}code{font-size:.92em}strong{color:#08645f}footer{margin-top:1.3rem}.file{direction:ltr;font-family:monospace;font-size:.92rem}
+.row{padding:.7rem 0;border-bottom:1px solid #e1e9eb}.row:last-child{border:none}
+@media(max-width:670px){.grid{display:block}main{padding-top:1rem}nav button{font-size:.8rem}.file{font-size:.83rem}.row{align-items:flex-start}}
+</style></head>
+<body><main><header><b>AXICON</b><small>תרגול מקומי · ללא שליחת מידע או פריסה</small></header>
+<h1>ממחברת מחקר לשירות סגמנטציה</h1><p class="soft">דוגמה עם SAM ViT-B. שמות הצוותים והסביבות להמחשה בלבד.</p>
+<nav id="nav"></nav>
+<div id="pages">
+<section>
+<article><h2>מה מסר החוקר?</h2>
+<div class="row"><bdi class="file">exploration.ipynb</bdi><span>8 תאים, כולל ניסויים וקוד תצוגה</span></div>
+<div class="row"><bdi class="file">inputs.py + plots.py</bdi><span>קריאת דוגמה ותצוגת התוצאות</span></div>
+<div class="row"><bdi class="file">sam_vit_b_01ec64.pth</bdi><span>גישה למשקולות מאושרות</span></div>
+<div class="row"><bdi class="file">truck.jpg + groceries.jpg</bdi><span>שתי דוגמאות בדיקה, נקודה ותיבה</span></div>
+<p class="note">אין צורך לסדר את המחברת או לכתוב שרת. החוקר צריך לזהות את ההתנהגות הנכונה ולהצביע על נתונים שמותר לבדוק.</p></article>
+<article><h2>מה נותר לא ברור?</h2><p>במחברת שתי קריאות חוקיות ל־<code>predict</code>. בחירת התא משנה את הפלט שהצרכן יקבל. המספור מתחיל באפס.</p>
+<label>איזה פלט אמור לצאת מהרכיב?<select id="mode"><option value="">בחירה נדרשת</option><option value="single">תא 6 · מסכה אחת וציון</option><option value="multi">תא 5 · שלוש הצעות למסכה</option></select></label>
+<p id="branch" class="soft"></p></article>
+</section>
+<section hidden>
+<article><h2>מאשרים את חוזה האלגוריתם</h2><p>הקלט בדוגמה הוא חלון RGB בגודל <bdi>384 × 256</bdi> פיקסלים. הבקשה כוללת הפניה לתמונה ונקודות או תיבה בקואורדינטות של החלון. הרכיב שולף את הפיקסלים בעצמו.</p>
+<pre>predictor.set_image(image)
+masks, scores, _ = predictor.predict(
+    point_coords=points,
+    point_labels=labels,
+    multimask_output=False
+)</pre>
+<label>מה נחשב הצלחה?<select id="quality"><option value="strict">התאמה לפלט המקורי לפי בדיקת השקילות</option><option value="half">מותרת ירידה של חצי נקודת אחוז במדד מתויג</option></select></label><p id="qnote"></p>
+<p class="soft">כאשר קוד ההסקה המקורי רץ, האייג׳נט יכול להפיק ממנו פלטי ייחוס. כשאין אפשרות להריץ אותו, צריך לצרף קלט ופלט תואמים. כשרוצים למדוד איכות אמיתית נדרשים תיוגים ומדד מוסכם.</p></article>
+</section>
+<section hidden>
+<article><h2>בחירה מהקטלוג</h2><div class="grid"><div>
+<label>מי אחראי לשירות?<select id="team"><option value="lava">צוות לאבה</option></select></label>
+<label>מאיפה מגיעים הפיקסלים?<select id="source"><option value="scenes">Image streamer · S3 scenes</option><option value="mibox">Image streamer · MiBox API</option><option value="shared">Image streamer · NFS</option></select></label>
+<label>באיזה RabbitMQ משתמשים?<select id="broker"><option value="lava">הראביט של צוות לאבה</option><option value="disabled">ללא RabbitMQ · HTTP בלבד</option></select></label>
+<label>איפה השירות יפעל?<select id="target"><option value="central">OpenShift מרכזי · אינטגרציה ומבצעי</option></select></label>
+</div><div>
+<label>מהו התקציב הכולל?<select id="budget"><option value="small">CPU · 2 cores · 4 GiB</option><option value="l4">L4 · 4 cores · 16 GiB</option><option value="a100">A100 · 8 cores · 32 GiB</option><option value="h100">H100 · 8 cores · 32 GiB</option><option value="v100">V100 · 4 cores · 16 GiB</option></select></label>
+<label>מהו יעד הקצב?<select id="objective"><option value="smoke">בדיקת שקילות בלבד · ללא התחייבות לקצב</option><option value="interactive">10 בקשות לשנייה · P95 עד 200ms</option></select></label>
+<label>איפה מנוהל הקוד?<select id="layout"><option value="standalone">רפו מבצעי נפרד</option><option value="submodule">תת־מודול ברפו המחקר</option></select></label>
+<label>מי ניגש לדשבורד?<select id="dashboard"><option value="enabled">אתר מוגן דרך OpenShift Route</option><option value="internal">פנימי בלבד · בלי Route</option></select></label></div></div>
+<div class="note">לא מזינים סיסמה, Access Key או כתובת AMQP. אם שירות חסר, מנהל הקטלוג מוסיף פעם אחת שם, יעד והפניה ל־Secret בכל סביבה.</div></article></section>
+<section hidden>
+<article><h2>לפני מסירה לצוות המפעיל</h2><p id="ready"></p><p id="omissions"></p><div class="grid"><div><h2>מה יישמר ברפו</h2><pre id="config"></pre><button id="save">שמירת answers.yaml לדוגמה</button></div>
+<div><h2>מה יקבל צוות האינטגרציה</h2><p id="queues"></p><pre id="request"></pre></div></div></article>
+<article><h2>מה יקרה לאחר שינוי קוד?</h2><p>CI יבנה כל גרסה ויריץ בדיקות שקילות מול המחקר בשתי סביבות נפרדות. אם השערים עברו, צוות מורשה יכול לאשר פריסה. כל סביבה מקבלת דוח משלה וכתובת לדשבורד אם נבחר אתר.</p><small>הקובץ להדגמה בלבד. בחירת פרופיל אינה ראיה לעמידה ביעד, והתרגיל אינו מתחבר לשרת.</small></article>
+</section></div>
+<footer><button id="back">חזרה</button><small id="count"></small><button class="main" id="next">המשך</button></footer></main>
+<script>
+const e=id=>document.getElementById(id),v=k=>e(k).value,nav=e('nav'),pages=[...e('pages').children];let current=0;
+const fields=['team','target','source','broker','budget','objective','quality','layout','dashboard'];
+['1 · המחקר','2 · הפלט','3 · התשתיות','4 · המסירה'].forEach((text,i)=>{const b=document.createElement('button');b.textContent=text;b.onclick=()=>show(i);nav.append(b)});
+function update(){
+const ok=v('mode')==='single',strict=v('quality')==='strict';
+e('branch').textContent=ok?'תואם לחוזה שנבדק בדוגמה.':v('mode')?'החוזה הנוכחי מחזיר מסכה אחת. נדרשת הרחבת החוזה ובדיקה מחדש לפני מסירה.':'המערכת אינה בוחרת אוטומטית בין שני ניסויים.';
+e('qnote').textContent=strict?'נבדוק שקילות למסכות ולציונים של קוד המחקר.':'חסרים תיוגי אמת, מדד מוסכם ובדיקת איכות תואמת. בדוגמה זו שער השקילות נשאר מחמיר.';
+e('next').disabled=current===0&&!ok;
+[...nav.children].forEach((b,i)=>b.disabled=i>0&&!ok);
+e('config').textContent=fields.map(k=>k+': '+v(k)).join('\n');
+e('queues').textContent=v('broker')==='lava'?'תורי הקלט בסביבות השונות':'קבלת בקשות דרך HTTP בלבד';
+e('request').textContent=(v('broker')==='lava'?'test.lava.sam-demo.in\nprod.lava.sam-demo.in\n\n':'')+'POST /v1/predict\n'+JSON.stringify({request_id:'r-1',model_version:'1',source:'pixels',revision:'v1',image_id:'truck.png',window:{x:0,y:0,width:384,height:256},prompt:{points:[[120,130]],labels:[1]}},null,1);
+let issues=[];if(!strict)issues.push('נדרשים תיוגים ומדד איכות.');if(v('budget')!=='small')issues.push('נדרשת מדידה על הכרטיס שנבחר.');if(v('objective')==='interactive')issues.push('יעד 200ms לא הוכח. בדיקת המעבד ארכה עשרות שניות לתמונה.');if(v('layout')==='submodule')issues.push('נדרשת כתובת רפו Git עבור תת־המודול.');
+e('ready').textContent=issues.length?'לפני קידום הגרסה צריך להשלים את הפרטים הבאים.':'בחירות ההדגמה הושלמו. לפריסה נדרשים קטלוג אמיתי, הרשאות ובדיקות בסביבות היעד.';
+e('ready').className=issues.length?'warn':'note';e('omissions').textContent=issues.join(' ')}
+function show(i){current=i;pages.forEach((p,j)=>{p.hidden=i!==j;nav.children[j].setAttribute('aria-current',i===j)});e('back').disabled=!i;e('next').textContent=i===3?'חזרה להתחלה':'המשך';e('count').textContent=(i+1)+' מתוך 4';update();window.scrollTo(0,0)}
+e('next').onclick=()=>show((current+1)%4);e('back').onclick=()=>show(current-1);document.querySelectorAll('select').forEach(s=>s.onchange=update);e('save').onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([e('config').textContent+'\n'],{type:'text/plain'}));a.download='answers.yaml';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};show(0);
+</script></body></html>
