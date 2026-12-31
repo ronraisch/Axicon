@@ -162,6 +162,7 @@ sources:
 fetch:
   imagery:
     split_at_pixels: 1048576
+    max_concurrency: 4
     max_depth: 8
     max_requests: 256
     attempt_seconds: 5
@@ -174,7 +175,7 @@ timeout: 30
 The example threshold is inclusive. At 1024 × 1024 the connector requests four 512 × 512 windows. For an API permitting up to and including 1048576 pixels set 1048577. Omit split_at_pixels for reactive mode. Pixel count is width times height, independent of band count. The parent still needs to fit worker memory.
 
 * Split before sending a window that reaches the threshold. Otherwise split on HTTP 413. Add a specific status to size_statuses only if the source reliably uses it for size errors. Odd dimensions retain the remainder. Single rows or columns split in two.
-* A dropped response, read timeout, or 500/502/504 can have other causes. Try smaller windows with a bounded depth. Set ambiguous_depth to 0 to disable that fallback. Depth-first traversal limits fan-out on an outage. A successful smaller probe informs subsequent siblings only within the same parent. Never persist a guessed limit across images.
+* A dropped response, read timeout, or 500/502/504 can have other causes. Try smaller windows with a bounded depth. Set ambiguous_depth to 0 to disable that fallback. A single smaller probe runs first on ambiguous errors to limit outage fan-out. A successful smaller probe informs subsequent siblings only within the same parent. Never persist a guessed limit across images.
 * Connection failures, 408, 429 and 503 use bounded backoff. Respect Retry-After for 429 and 503, with per-source cooldown. Authentication, missing image, revision mismatch, malformed payload or exhausted budgets terminate the read. No partial result reaches the model. timeout covers the whole fetch. max_requests includes retries. Failure envelopes carry the stage, reason and retryable flag when available.
 * The Grafana panel uses axicon_pixel_events_total grouped by source and event. No identifiers or credentials in labels.
 
@@ -187,3 +188,11 @@ axicon validate --request request*.json --strict-fetch --report fetch.json
 ~~~
 
 The GitLab model template and ci/release.sh use this check. Provide a matching sample per HTTP source. Strict mode blocks promotion on an untested HTTP source, an unsuccessful fetch or a reactive split, even if assembly succeeded. Planned splits pass. Inspect suggested_split_at_pixels (largest successful area plus one), use a conservative value across samples and rerun. This is a tested recommendation, not a measured exact API maximum. Investigate ambiguous failures before changing a policy. No automatic YAML edits. Plain axicon validate stays offline.
+
+### 0.3.1 parallel HTTP windows
+
+Set fetch.<source>.max_concurrency from 1 to 100 (default 4). A worker shares one semaphore per configured source across HTTP and RabbitMQ, including unsplit reads and retry attempts. Planned and size-triggered splits run concurrently. An ambiguous disconnect or 5xx probes a smaller child before scheduling siblings. A fully failed request cancels outstanding sibling tasks. The timeout covers queueing, backoff and assembly. The permit covers the full response stream, never a recursive descent or retry sleep. Monitor axicon_pixel_inflight by source and axicon_pixel_events_total for throttling.
+
+The cap is per worker process and source key. Two aliases to one URL have independent limits. Three replicas with one worker each and limit 4 can have 12 outstanding client reads. Allow for rollout surge and other consumers. Use an upstream gateway for a hard fleet-wide ceiling. This is a concurrency limit, not a rate limit. Server-side work may continue after a client disconnects.
+
+Start at 4 on latency-bound sources. Benchmark a smaller value on CPU-bound sources or if tail latency rises. See [the benchmark](benchmarks/parallel_fetch.py) and [measurements](benchmarks/parallel_fetch.md).
