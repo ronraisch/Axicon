@@ -24,15 +24,45 @@ class Window(Strict):
     height: PositiveInt
 
 
-class Request(Strict):
-    schema_version: Literal[1] = Field(1, alias="schema")
-    request_id: str = Field(min_length=1, max_length=120)
-    job_id: str = ""
-    model_version: str
+class ImageRef(Strict):
     source: str
     image_id: str = Field(pattern=r"^[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,199}$")
     revision: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,64}$")
     window: Window
+
+
+class Prompt(Strict):
+    points: list[tuple[float, float]] = Field(default_factory=list, max_length=512)
+    labels: list[Literal[0, 1]] = Field(default_factory=list, max_length=512)
+    box: tuple[float, float, float, float] | None = None
+
+    @model_validator(mode="after")
+    def check(self):
+        if len(self.points) != len(self.labels) or not (self.points or self.box):
+            raise ValueError("provide points with binary labels or a box")
+        if self.box and not (self.box[0] < self.box[2] and self.box[1] < self.box[3]):
+            raise ValueError("unordered box")
+        return self
+
+
+class Request(ImageRef):
+    schema_version: Literal[1] = Field(1, alias="schema")
+    request_id: str = Field(min_length=1, max_length=120)
+    job_id: str = ""
+    model_version: str
+    prompt: Prompt | None = None
+    pair: ImageRef | None = None
+
+
+class Native(Strict):
+    task: Literal["detection", "segmentation", "dense", "tracking"]
+    protocol: Literal["predict", "prompt", "vision"]
+    module: str
+    factory: str
+    predictor: str | None = None
+    variant: str | None = None
+    threshold: float = Field(0.5, ge=0, le=1)
+    wheel: str | None = None
 
 
 class FetchPolicy(Strict):
@@ -105,6 +135,7 @@ class Video(Strict):
 
 
 class Config(Strict):
+    native: Native | None = None
     video: Video | None = None
     fetch: dict[str, FetchPolicy] = {}
     name: str = Field(pattern="^[a-z][a-z0-9-]{0,39}$")
@@ -133,6 +164,25 @@ class Config(Strict):
 
     @model_validator(mode="after")
     def validate_fetch_sources(self):
+        if self.native:
+            if (
+                self.engine != "python"
+                or self.dtype != "uint8"
+                or self.bands != [1, 2, 3]
+            ):
+                raise ValueError(
+                    "native inference requires RGB uint8 and engine python"
+                )
+            if bool(self.video) != (self.native.task == "tracking"):
+                raise ValueError("tracking requires a video source")
+            if self.video and (
+                not self.video.tracker
+                or self.video.window != 1
+                or self.video.fast_model
+            ):
+                raise ValueError("tracking needs one frame per sample and a tracker")
+            if self.native.protocol == "prompt" and self.native.task != "segmentation":
+                raise ValueError("prompts require segmentation")
         if self.video:
             if self.video.sync_ms is not None and self.batch < len(self.video.streams):
                 raise ValueError("sync requires batch >= stream count")
