@@ -151,3 +151,39 @@ axicon crops --source nfs --port 8081
 Use another worker with a matching size, dtype and bands. Add a source named pixels with value http://127.0.0.1:8081/window and send requests using source pixels. The crop process opens storage only. For protected access configure AXICON_CROP_TOKEN on the server and AXICON_TOKEN_PIXELS on the client. Use a trusted TLS gateway outside loopback.
 
 Each reader thread holds one dataset handle and at most one cached decoded frame for sequential codecs. decode_cache_mb defaults to 16 per thread, raster_workers defaults to 4. Account separately for decoder scratch memory, GDAL caches and queued tiles. Use zero cache for isolated crops. Large files and TIFFs stay windowed. Prefer tiled COG for repeated remote random access. Local roots include read-only NFS mounts. S3 uses the GDAL credential chain. Different endpoint settings require separate worker environments or separate crop services.
+
+## 0.3 resilient pixel API
+
+Inference always receives the full configured pixel window. Only the HTTP connector subdivides a read. Every child keeps image_id, revision, band order and absolute pixel offsets. No geographic transform or per-fragment inference. The source must support arbitrary positive subwindow sizes. No overlap is required for raw pixels. Do not apply this to an API that independently normalizes each crop.
+
+~~~yaml
+sources:
+  imagery: https://pixels.internal/window
+fetch:
+  imagery:
+    split_at_pixels: 1048576
+    max_depth: 8
+    max_requests: 256
+    attempt_seconds: 5
+    retries: 1
+    ambiguous_depth: 3
+    size_statuses: [413]
+timeout: 30
+~~~
+
+The example threshold is inclusive. At 1024 × 1024 the connector requests four 512 × 512 windows. For an API permitting up to and including 1048576 pixels set 1048577. Omit split_at_pixels for reactive mode. Pixel count is width times height, independent of band count. The parent still needs to fit worker memory.
+
+* Split before sending a window that reaches the threshold. Otherwise split on HTTP 413. Add a specific status to size_statuses only if the source reliably uses it for size errors. Odd dimensions retain the remainder. Single rows or columns split in two.
+* A dropped response, read timeout, or 500/502/504 can have other causes. Try smaller windows with a bounded depth. Set ambiguous_depth to 0 to disable that fallback. Depth-first traversal limits fan-out on an outage. A successful smaller probe informs subsequent siblings only within the same parent. Never persist a guessed limit across images.
+* Connection failures, 408, 429 and 503 use bounded backoff. Respect Retry-After for 429 and 503, with per-source cooldown. Authentication, missing image, revision mismatch, malformed payload or exhausted budgets terminate the read. No partial result reaches the model. timeout covers the whole fetch. max_requests includes retries. Failure envelopes carry the stage, reason and retryable flag when available.
+* The Grafana panel uses axicon_pixel_events_total grouped by source and event. No identifiers or credentials in labels.
+
+### Commission a source
+
+On a test endpoint, exercise representative full windows with the production dtype and channels. The validation command sends real HTTP reads. Do not intentionally overload a production service. To simulate a limit locally use axicon crops --source nfs --max-pixels 262144 and point the worker at http://127.0.0.1:8081/window.
+
+~~~sh
+axicon validate --request request*.json --strict-fetch --report fetch.json
+~~~
+
+The GitLab model template and ci/release.sh use this check. Provide a matching sample per HTTP source. Strict mode blocks promotion on an untested HTTP source, an unsuccessful fetch or a reactive split, even if assembly succeeded. Planned splits pass. Inspect suggested_split_at_pixels (largest successful area plus one), use a conservative value across samples and rerun. This is a tested recommendation, not a measured exact API maximum. Investigate ambiguous failures before changing a policy. No automatic YAML edits. Plain axicon validate stays offline.
