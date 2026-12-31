@@ -46,7 +46,19 @@ def main():
     tune = commands.add_parser("optimize-video")
     tune.add_argument("--search")
     tune.add_argument("--output", default="video-release")
+    from .tools import register, run
+
+    existing = set(commands.choices)
+    register(commands)
     a = p.parse_args()
+    if a.cmd not in existing:
+        import json
+
+        sys.path.insert(0, str(Path.cwd()))
+        result = run(a)
+        if result is not None:
+            print(json.dumps(result, indent=2))
+        return
     if a.cmd == "init":
         from .starter import init
 
@@ -59,6 +71,12 @@ def main():
         return
     sys.path.insert(0, str(Path.cwd()))
     c = Config.model_validate(yaml.safe_load(Path(a.config).read_text()))
+    if c.video and a.cmd == "serve":
+        import os
+        from .fleet import shard
+
+        if os.getenv("AXICON_SHARD"):
+            shard(c, *map(int, os.environ["AXICON_SHARD"].split("/")))
     if c.batch > c.capacity or (c.engine == "triton" and c.batch != 1):
         p.error("batch exceeds capacity or Triton needs batch=1")
     if c.engine == "onnx" and c.device != "cpu":
