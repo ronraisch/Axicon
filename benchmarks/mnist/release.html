@@ -1,0 +1,108 @@
+<!doctype html><meta charset="utf-8">
+<title>Axicon · Release</title><style>body{font:16px system-ui;margin:4%;color:#183049}td,th{padding:9px;text-align:left}tr:nth-child(even){background:#eff6f6}pre{white-space:pre-wrap}strong{color:#006453}</style>
+<h1>Axicon · classifier</h1><strong>Passed classification and latency gates</strong>
+<h2>Selected configuration</h2><pre>{
+  "batch": 8,
+  "cpu_threads": 0,
+  "device": "cpu",
+  "engine": "onnx",
+  "precision": "fp32"
+}</pre>
+<h2>Independent evaluation</h2><pre>{
+  "classification": {
+    "optimized": {
+      "accuracy": 0.984375,
+      "macro_auroc": 0.9997197985649109,
+      "macro_f1": 0.9844481348991394
+    },
+    "research": {
+      "accuracy": 0.984375,
+      "macro_auroc": 0.9997197985649109,
+      "macro_f1": 0.9844481348991394
+    },
+    "service": {
+      "accuracy": 0.984375,
+      "macro_auroc": 0.9997197985649109,
+      "macro_f1": 0.9844481348991394
+    }
+  },
+  "disagreements": 0,
+  "first_difference": {
+    "first": null
+  },
+  "holdout": "62036a23b70433a21ae8676219fbd73ccddc72d6e9eab0c4cca0ee8b24785118",
+  "p95_ms": 5.349002848015516,
+  "quality": {
+    "accuracy": 0.984375
+  },
+  "tiles_s": 2495.245481407769,
+  "tune": "7c77a288362d1505f1d96d790471f796f3fd96c44f72ebd3332197fa846543d3",
+  "weights": "83109e8ab59ea020cd10dbb846797b2bee8f6f6f230d65882bb7ec87632293ed"
+}</pre>
+<h2>Trials</h2><table><tr><th>engine</th><th>batch</th><th>precision</th><th>threads</th><th>tiles_s</th><th>p95_ms</th><th>quality</th></tr>
+<tr><td>torch</td><td>1</td><td>fp32</td><td>1</td><td>723.7263624181967</td><td>2.70834439797909</td><td>{&#39;accuracy&#39;: 0.9921875}</td></tr><tr><td>torch</td><td>2</td><td>fp32</td><td>1</td><td>590.7412023720868</td><td>7.720757251445318</td><td>{&#39;accuracy&#39;: 0.9921875}</td></tr><tr><td>torch</td><td>4</td><td>fp32</td><td>1</td><td>865.1759930037522</td><td>8.485413745802362</td><td>{&#39;accuracy&#39;: 0.9921875}</td></tr><tr><td>torch</td><td>8</td><td>fp32</td><td>1</td><td>1201.3372309611052</td><td>9.340527898893924</td><td>{&#39;accuracy&#39;: 0.9921875}</td></tr><tr><td>compile</td><td>1</td><td>fp32</td><td>1</td><td>796.284013132999</td><td>2.595301096152978</td><td>{&#39;accuracy&#39;: 0.9921875}</td></tr><tr><td>compile</td><td>2</td><td>fp32</td><td>1</td><td>969.5805832036302</td><td>4.339216302105339</td><td>{&#39;accuracy&#39;: 0.9921875}</td></tr><tr><td>compile</td><td>4</td><td>fp32</td><td>1</td><td>1341.9834043931028</td><td>4.9392420005460735</td><td>{&#39;accuracy&#39;: 0.9921875}</td></tr><tr><td>compile</td><td>8</td><td>fp32</td><td>1</td><td>1391.9280474553493</td><td>8.086318696950912</td><td>{&#39;accuracy&#39;: 0.9921875}</td></tr><tr><td>onnx</td><td>1</td><td>fp32</td><td>1</td><td>1858.74081043184</td><td>1.1395774025004335</td><td>{&#39;accuracy&#39;: 0.9921875}</td></tr><tr><td>onnx</td><td>2</td><td>fp32</td><td>1</td><td>2152.6157236193712</td><td>1.5775022482557681</td><td>{&#39;accuracy&#39;: 0.9921875}</td></tr><tr><td>onnx</td><td>4</td><td>fp32</td><td>1</td><td>2387.0959113534864</td><td>3.8561557503271615</td><td>{&#39;accuracy&#39;: 0.9921875}</td></tr><tr><td>onnx</td><td>8</td><td>fp32</td><td>1</td><td>2413.1702387525233</td><td>4.989155200746609</td><td>{&#39;accuracy&#39;: 0.9921875}</td></tr></table>
+<h2>Evidence</h2><pre>{
+  "environment": {
+    "commit": null,
+    "hardware": "AMD EPYC 9V74 80-Core Processor",
+    "packages": {
+      "av": "19.1.0",
+      "axicon-serving": "0.5.0",
+      "numpy": "2.3.5",
+      "onnxruntime": "1.32.0",
+      "optuna": "5.1.0",
+      "torch": "2.8.0+cpu",
+      "torchvision": "0.23.0+cpu"
+    },
+    "python": "3.12.16",
+    "sha256": {
+      "algorithm.py": "1fd561653cf7ba5ad01ba69715a341db15b56fe5d8f2fa6da67d3f3067da8b39",
+      "axicon.yaml": "e3fea397c9f328b1aae9e266c77ce4371708504e9d0cda7c78700b89732a96b8",
+      "holdout.npz": "62036a23b70433a21ae8676219fbd73ccddc72d6e9eab0c4cca0ee8b24785118",
+      "migration.json": "c12c5384d09dcb7158fd895614cb9e743760a4ec3edecfc4097d04865c44d79e",
+      "model.onnx": "83109e8ab59ea020cd10dbb846797b2bee8f6f6f230d65882bb7ec87632293ed",
+      "tune.npz": "7c77a288362d1505f1d96d790471f796f3fd96c44f72ebd3332197fa846543d3",
+      "weights.pt": "396e095205b140a700a13f3f208926bf18ccca8f3db82e7fd808e65fcf828fd8"
+    }
+  },
+  "holdout": {
+    "classification": {
+      "optimized": {
+        "accuracy": 0.984375,
+        "macro_auroc": 0.9997197985649109,
+        "macro_f1": 0.9844481348991394
+      },
+      "research": {
+        "accuracy": 0.984375,
+        "macro_auroc": 0.9997197985649109,
+        "macro_f1": 0.9844481348991394
+      },
+      "service": {
+        "accuracy": 0.984375,
+        "macro_auroc": 0.9997197985649109,
+        "macro_f1": 0.9844481348991394
+      }
+    },
+    "disagreements": 0,
+    "first_difference": {
+      "first": null
+    },
+    "holdout": "62036a23b70433a21ae8676219fbd73ccddc72d6e9eab0c4cca0ee8b24785118",
+    "p95_ms": 5.349002848015516,
+    "quality": {
+      "accuracy": 0.984375
+    },
+    "tiles_s": 2495.245481407769,
+    "tune": "7c77a288362d1505f1d96d790471f796f3fd96c44f72ebd3332197fa846543d3",
+    "weights": "83109e8ab59ea020cd10dbb846797b2bee8f6f6f230d65882bb7ec87632293ed"
+  },
+  "name": "classifier",
+  "selected": {
+    "batch": 8,
+    "cpu_threads": 0,
+    "device": "cpu",
+    "engine": "onnx",
+    "precision": "fp32"
+  },
+  "status": "Passed classification and latency gates"
+}</pre>
