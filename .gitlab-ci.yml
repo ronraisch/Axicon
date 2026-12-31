@@ -11,9 +11,9 @@ test:
     AXICON_TEST_RABBIT: amqp://axicon:ci-disposable@broker:5672/
   script:
     - pip install torch --index-url https://download.pytorch.org/whl/cpu
-    - pip install ".[test,video]"
+    - pip install ".[test,video,studio]"
     - pytest -q
-    - ruff format --check axicon tests example
+    - ruff format --check axicon tests example examples benchmarks
     - cmp axicon/SKILL.md .agents/skills/research-to-axicon/SKILL.md
 wheel:
   stage: build
