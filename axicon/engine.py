@@ -1,6 +1,7 @@
 import numpy as np
 
 from . import Tile, load
+from .observe import span
 from .hardware import gpu_info, threads
 
 
@@ -82,21 +83,46 @@ class Engine:
                     )
                 )
                 with torch.inference_mode(), amp:
-                    out = {
-                        k: (
-                            v.float()
-                            if v.dtype in (torch.float16, torch.bfloat16)
-                            else v
+                    import os
+
+                    timed = (
+                        c.device == "cuda" and os.getenv("AXICON_CUDA_TIMING") == "1"
+                    )
+                    if timed:
+                        points = [
+                            torch.cuda.Event(enable_timing=True) for _ in range(4)
+                        ]
+                        points[0].record()
+                    with span("transfer.input"):
+                        tensor = (x if torch.is_tensor(x) else torch.from_numpy(x)).to(
+                            c.device
                         )
-                        .detach()
-                        .cpu()
-                        .numpy()
-                        for k, v in self.net(
-                            (x if torch.is_tensor(x) else torch.from_numpy(x)).to(
-                                c.device
+                    if timed:
+                        points[1].record()
+                    with span("model.forward"):
+                        output = self.net(tensor)
+                    if timed:
+                        points[2].record()
+                    with span("transfer.output"):
+                        out = {
+                            k: (
+                                v.float()
+                                if v.dtype in (torch.float16, torch.bfloat16)
+                                else v
                             )
-                        ).items()
-                    }
+                            .detach()
+                            .cpu()
+                            .numpy()
+                            for k, v in output.items()
+                        }
+                    if timed:
+                        points[3].record()
+                        points[3].synchronize()
+                        if hasattr(self, "stage"):
+                            for i, k in enumerate(["input", "forward", "output"]):
+                                self.stage.labels("cuda_" + k).observe(
+                                    points[i].elapsed_time(points[i + 1]) / 1000
+                                )
         if not out or any(
             len(v) != len(x) or not np.isfinite(v).all() for v in out.values()
         ):
