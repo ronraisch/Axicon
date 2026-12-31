@@ -226,3 +226,21 @@ def test_studio(tmp_path):
     assert {"scan", "extract", "evaluate"} <= {
         d["api_name"] for d in app.config["dependencies"]
     }
+
+
+def test_matrix(monkeypatch):
+    from axicon.hardware import matrix
+    from axicon.engine import Engine
+
+    monkeypatch.setattr(Engine, "__init__", lambda self, c: None)
+    monkeypatch.setattr(Engine, "warm", lambda self: None)
+    c = config()
+    c.engine = "torch"
+    rows = matrix(c)
+    assert {r["target"] for r in rows} == {"cpu", "V100", "L4", "A100", "H100"}
+    assert all(
+        r["state"].startswith("excluded")
+        for r in rows
+        if r["target"] == "V100"
+        and (r["precision"] == "bf16" or r["engine"] == "compile")
+    )
