@@ -1,0 +1,333 @@
+"""Loopback workspace for one trusted researcher. No remote repository uploads."""
+
+import json
+import subprocess
+from pathlib import Path
+
+import numpy as np
+
+from .quality import hard_examples
+from .research import convert, inventory
+
+
+def local(root, value):
+    path = (root / value).resolve()
+    if not path.is_relative_to(root):
+        raise ValueError("outside workspace")
+    return path
+
+
+def visualize(bundle, index, zoom=1):
+    from PIL import Image, ImageDraw
+
+    index = int(index)
+    with np.load(bundle, allow_pickle=False) as b:
+        x = b["pixels"][index]
+        base = Image.fromarray(np.moveaxis(x, 0, -1).squeeze()).convert("RGB")
+        images = []
+        details = {"sample": index}
+        if "labels" in b:
+            details["truth"] = b["labels"][index].tolist()
+        for key in ["research", "service", "optimized"]:
+            img = base.copy()
+            if key in b:
+                score = b[key][index]
+                p = np.exp(score - score.max())
+                details[key] = {
+                    "class_id": int(score.argmax()),
+                    "confidence": float(p.max() / p.sum()),
+                }
+            if key + "_mask" in b:
+                mask = Image.fromarray(
+                    (b[key + "_mask"][index] > 0).astype("uint8") * 110
+                )
+                img.paste((0, 210, 155), mask=mask)
+            draw = ImageDraw.Draw(img)
+            if key + "_shapes" in b:
+                for item in json.loads(str(b[key + "_shapes"][index])):
+                    if "xyxy" in item:
+                        draw.rectangle(item["xyxy"], outline="#f97316", width=2)
+                    if "polygon" in item:
+                        draw.polygon(
+                            [tuple(v) for v in item["polygon"]],
+                            outline="#00ffb3",
+                            width=2,
+                        )
+                    if "trail" in item:
+                        draw.line(
+                            [tuple(v) for v in item["trail"]], fill="yellow", width=2
+                        )
+            images.append(
+                img.resize(
+                    tuple(int(n * zoom) for n in img.size), Image.Resampling.NEAREST
+                )
+            )
+        from PIL import ImageChops
+
+        diff = ImageChops.difference(images[0], images[2])
+        if "optimized" in b:
+            details["max_score_delta"] = float(
+                np.max(np.abs(b["optimized"][index] - b["research"][index]))
+            )
+        return *images, diff, details
+
+
+def build(root, monitor=None):
+    import gradio as gr
+
+    root = Path(root).resolve(strict=True)
+    if not root.is_dir():
+        raise ValueError("workspace directory required")
+
+    def scan(path):
+        data = inventory(local(root, path))
+
+        def choose(key):
+            items = data[key]
+            return gr.Dropdown(
+                choices=items, value=items[0] if len(items) == 1 else None
+            )
+
+        return choose("models"), choose("weights"), data
+
+    def create(
+        folder, model, weights, project, h, w, mean, std, device, drop, latency, batch
+    ):
+        if not model or not weights:
+            raise gr.Error("Select a model and state_dict")
+        base = local(root, folder)
+        file, cls = model.rsplit(":", 1)
+
+        def parse(text):
+            return [float(x) for x in text.split(",")] if text.strip() else None
+
+        return convert(
+            f"{local(base, file)}:{cls}",
+            local(base, weights),
+            local(root, project),
+            [int(h), int(w)],
+            parse(mean),
+            parse(std),
+            device,
+            float(drop) / 100,
+            int(latency),
+            int(batch),
+        )
+
+    def run(project, tune, test, out, image, mode):
+        folder = local(root, project)
+        dest = local(folder, out).relative_to(folder)
+        if mode == "Classifier":
+            args = [
+                "release",
+                str(local(root, tune)),
+                str(local(root, test)),
+                "--image",
+                image,
+            ]
+        else:
+            args = ["optimize-video", "--search", str(local(root, tune))]
+        proc = subprocess.run(
+            ["axicon", *args, "--output", str(dest)],
+            cwd=folder,
+            text=True,
+            capture_output=True,
+            timeout=7200,
+            check=False,
+        )
+        if proc.returncode:
+            raise gr.Error((proc.stderr or proc.stdout)[-1500:])
+        d = folder / dest
+        import shutil
+        import tempfile
+
+        target = Path(tempfile.mkdtemp(prefix="axicon-report-")) / "report.html"
+        shutil.copyfile(
+            d / ("release.html" if mode == "Classifier" else "report.html"), target
+        )
+        return (
+            json.loads(
+                (
+                    d / ("summary.json" if mode == "Classifier" else "trials.json")
+                ).read_text()
+            ),
+            str((d / "comparison.npz").relative_to(root))
+            if mode == "Classifier"
+            else gr.skip(),
+            str(target),
+        )
+
+    def show(path, i, zoom):
+        *images, details = visualize(local(root, path), i, zoom)
+        cards = []
+        for name in ["research", "service", "optimized"]:
+            if name in details:
+                item = details[name]
+                cards.append(
+                    f"**{name.capitalize()}** &nbsp; {item['class_id']} · {item['confidence']:.2%}"
+                )
+        return (
+            *images,
+            details,
+            " &nbsp; | &nbsp; ".join([f"**Label** {details.get('truth', '—')}", *cards])
+            if cards
+            else "Shared frame",
+        )
+
+    def open_bundle(path):
+        with np.load(local(root, path), allow_pickle=False) as b:
+            n = len(b["pixels"])
+            hard = (
+                hard_examples(b, n)
+                if all(k in b for k in ("labels", "research", "optimized"))
+                else list(range(n))
+            )
+            return gr.Slider(
+                minimum=0, maximum=max(1, n - 1), step=1, value=0, interactive=n > 1
+            ), hard
+
+    def refresh():
+        if not monitor:
+            return {"hint": "Start Studio with --monitor http://127.0.0.1:8090"}
+        import httpx
+
+        return httpx.get(
+            monitor.rstrip("/") + "/status", timeout=3, trust_env=False
+        ).json()
+
+    with gr.Blocks(title="Axicon Studio", analytics_enabled=False) as ui:
+        gr.Markdown(
+            "# Axicon Studio\nResearch replay   /   Model comparison   /   Release review"
+        )
+        gr.Markdown(
+            "Run only reviewed projects. Paths are relative to the selected workspace. Data stays local unless you enable an external integration."
+        )
+        with gr.Tab("01   Import"):
+            with gr.Row():
+                folder = gr.Textbox(label="Research folder", value=".")
+                scan_button = gr.Button("Scan repository", variant="primary")
+            with gr.Row():
+                model = gr.Dropdown(label="Torch model", choices=[])
+                weights = gr.Dropdown(label="State dictionary", choices=[])
+                project = gr.Textbox(label="Service folder", value="service")
+            with gr.Row():
+                h = gr.Number(value=28, label="Height", precision=0)
+                w = gr.Number(value=28, label="Width", precision=0)
+                mean = gr.Textbox(label="Mean · auto if blank")
+                std = gr.Textbox(label="Std · auto if blank")
+            with gr.Row():
+                device = gr.Radio(["cpu", "cuda"], value="cpu", label="Target")
+                batch = gr.Number(value=8, label="Max batch", precision=0)
+                drop = gr.Number(value=0, label="Allowed loss · percentage points")
+                latency = gr.Number(value=200, label="P95 budget · ms")
+            make = gr.Button("Extract classifier", variant="primary")
+            info = gr.JSON(label="Inventory and migration")
+            scan_button.click(scan, folder, [model, weights, info], api_name="scan")
+            make.click(
+                create,
+                [
+                    folder,
+                    model,
+                    weights,
+                    project,
+                    h,
+                    w,
+                    mean,
+                    std,
+                    device,
+                    drop,
+                    latency,
+                    batch,
+                ],
+                info,
+                api_name="extract",
+            )
+        with gr.Tab("02   Evaluate"):
+            gr.Markdown(
+                "Uses the service folder from Import. Classifier holdout must include original normalized pixels and scores. For an existing video service select its search YAML."
+            )
+            mode = gr.Radio(
+                ["Classifier", "Video"], value="Classifier", label="Workflow"
+            )
+            with gr.Row():
+                tune = gr.Textbox(label="Tuning NPZ or search YAML", value="tune.npz")
+                test = gr.Textbox(label="Independent holdout NPZ", value="holdout.npz")
+            with gr.Row():
+                out = gr.Textbox(
+                    label="New output folder inside service", value="release"
+                )
+                image = gr.Textbox(
+                    label="Target image", value="example.invalid/axicon:review"
+                )
+            launch = gr.Button("Run evaluation", variant="primary")
+            report = gr.File(label="Offline report")
+            results = gr.JSON(label="Evaluation")
+        with gr.Tab("03   Compare"):
+            path = gr.Textbox(
+                label="Comparison bundle", value="service/release/comparison.npz"
+            )
+            with gr.Row():
+                load = gr.Button("Load samples", variant="primary")
+                jump = gr.Button("Next hard example")
+                zoom = gr.Slider(1, 8, step=1, value=5, label="Shared zoom")
+            slider = gr.Slider(0, 1, step=1, value=0, label="Frame or sample")
+            hard = gr.State([])
+            with gr.Row():
+                outs = [
+                    gr.Image(label=k, interactive=False, format="png", height=275)
+                    for k in ["Research", "Service", "Optimized"]
+                ]
+            badges = gr.Markdown()
+            details = gr.JSON(label="Predictions")
+            diff = gr.Image(
+                label="Overlay difference · research vs optimized",
+                height=160,
+                format="png",
+            )
+            render = [*outs, diff, details, badges]
+            load.click(open_bundle, path, [slider, hard]).then(
+                show, [path, slider, zoom], render
+            )
+            jump.click(
+                lambda h, i: (
+                    h[(h.index(i) + 1) % len(h)] if i in h else h[0] if h else 0
+                ),
+                [hard, slider],
+                slider,
+            ).then(show, [path, slider, zoom], render)
+            for ctrl in (zoom, slider):
+                ctrl.release(show, [path, slider, zoom], render)
+            launch.click(
+                run,
+                [project, tune, test, out, image, mode],
+                [results, path, report],
+                api_name="evaluate",
+            )
+        with gr.Tab("04   Plan"):
+            from .observe import capacity
+
+            gr.Markdown(
+                "### Capacity from measured trials\nThe estimate reserves 20% headroom per replica. Confirm the result under sustained load."
+            )
+            with gr.Row():
+                trial_path = gr.Textbox(
+                    label="Trials JSON", value="service/release/trials.json"
+                )
+                target = gr.Number(
+                    label="Required frames or tiles per second", value=1000
+                )
+                budget = gr.Number(label="Latency ceiling · ms", value=200)
+            plan = gr.Button("Estimate replicas", variant="primary")
+            table = gr.JSON(label="Passing configurations")
+            plan.click(
+                lambda file, fps, ms: capacity(
+                    json.loads(local(root, file).read_text()), fps, ms
+                ),
+                [trial_path, target, budget],
+                table,
+            )
+        with gr.Tab("05   Live"):
+            live = gr.JSON(label="Live status · rolling sample")
+            gr.Button("Refresh").click(refresh, None, live)
+            gr.Timer(3, active=bool(monitor)).tick(refresh, None, live)
+    return ui
