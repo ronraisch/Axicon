@@ -3,6 +3,7 @@ from pathlib import Path
 
 
 def register(commands):
+    commands.add_parser("matrix")
     s = commands.add_parser("studio")
     s.add_argument("--root", default=".")
     s.add_argument("--port", type=int, default=7860)
@@ -86,6 +87,10 @@ def run(a):
         return Config.model_validate(yaml.safe_load(Path(a.config).read_text()))
 
     match a.cmd:
+        case "matrix":
+            from .hardware import matrix
+
+            return matrix(config())
         case "inspect":
             return inventory(a.path)
         case "convert":
