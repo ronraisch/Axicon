@@ -91,7 +91,11 @@ class Engine:
                         .detach()
                         .cpu()
                         .numpy()
-                        for k, v in self.net(torch.from_numpy(x).to(c.device)).items()
+                        for k, v in self.net(
+                            (x if torch.is_tensor(x) else torch.from_numpy(x)).to(
+                                c.device
+                            )
+                        ).items()
                     }
         if not out or any(
             len(v) != len(x) or not np.isfinite(v).all() for v in out.values()
