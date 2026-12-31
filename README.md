@@ -2,6 +2,20 @@
 
 Turn a computer vision algorithm into an inference worker. One model class drives local benchmarking, HTTP and RabbitMQ. Python 3.12+. Early release. Validate your hardware and cluster before production.
 
+## Video inference
+
+Run a recorded input with the bundled example from a checkout.
+
+```sh
+pip install -e '.[video]'
+export CAMERA_1=/absolute/path/to/recording.mp4
+cd examples/video
+axicon validate
+axicon video --output results.jsonl
+```
+
+Start a project with `axicon init my-video --video`. See the [video guide](docs/video.md) for live sources, `optimize-video`, tracking and deployment. Review [measured CPU throughput](benchmarks/video-results/README.md), the [research migration workflow](.agents/skills/research-to-axicon/SKILL.md) and the [library review and researcher roadmap in Hebrew](docs/researcher-roadmap.md).
+
 ## First working service
 
 From a checkout, install the SDK in a virtual environment. Use a trusted private package index for deployed images. The distribution name is axicon-serving. The import and CLI are axicon.
