@@ -50,3 +50,22 @@ When upgrading from the experimental fleet dashboard, remove the optional histor
 ## Agent-assisted setup
 
 In a research checkout run `axicon install-skill --claude` once. Ask Claude Code to run `/research-to-axicon` with the research directory and intended output. Let the agent inspect trusted inputs, prepare the profile and validate it against an independent baseline. Ask for a short list of unresolved choices such as resource ceiling and acceptable accuracy loss. Keep actual credential values in the platform secret store. Generated services load AGENTS.md through CLAUDE.md.
+
+## Automatic NVIDIA AITune
+
+In the sample organization catalog, choose **strict** for reference parity or **half** to allow up to 0.005 absolute loss on each labeled score. The latter also enables an FP16 TensorRT candidate. AITune compares TensorRT (TF32 disabled) and TorchInductor AOT for latency at batch 1 and the configured batch. Axicon separately measures the resulting service against the original.
+
+### Platform setup
+
+- Publish the 0.7.0 wheel internally and install it on compare runners. Regenerate and review existing component pipelines. This runs in generated GitLab compare jobs, independently for integration and production.
+- Assign both stage and device tags, for example axicon-integration and axicon-L4. Use a dedicated Podman runner with NVIDIA CDI, matching deployment GPU and driver, CUDA Torch >=2.8, build tools for Inductor and ample disk and writable /tmp. Allow the build to resolve aitune==0.8.0 and its CUDA dependencies from a trusted mirror. Existing packages are constrained during installation. Replay and tuning containers run offline. Treat model archives as trusted executable artifacts.
+- Keep the frozen evaluation suite at AXICON_INTEGRATION_SUITE or AXICON_PRODUCTION_SUITE. Mount a separate directory in the same format at its tuning/ child or set AXICON_INTEGRATION_TUNING or AXICON_PRODUCTION_TUNING. Include suite.json, local rasters or video.mp4. The tuner only mounts calibration inputs. Exclude related scenes manually during splitting. Checks reject identical manifests, shared image IDs and identical video bytes but cannot identify a re-encoded clip. Capture keeps up to 16 samples after warmup.
+- For labeled comparison add label to every evaluation case. Native detection expects boxes (xyxy) and labels. Otherwise provide adapter.evaluate or quality_metric pointing to an included module:function taking (predictions, labels) and returning named normalized higher-is-better scores. Predictions use the expected output keys. Without complete labels or a scorer the candidate must match the reference under the usual parity check.
+
+### Selection and recovery
+
+The original must reproduce research. CI saves the tuned archive and manifest in a candidate image. Startup checks the target and checksum. Three alternating runs per image must use the same evaluation suite. Each candidate run must meet quality, throughput and p95 requirements. Promotion requires at least 3% higher median throughput. Video timing excludes decode. This is an engineering threshold, not a statistical guarantee.
+
+Check reports/<stage>/aitune.json for step, selected and fallback. On missing calibration, build errors, failed checks or insufficient gain, CI validates the original against the stage SLA again. A failing original blocks release. Protected pushes and manual deployment remain unchanged. Roll back the image for a startup mismatch.
+
+Automatic tuning targets L4, A100 and H100 for single-model Torch inference with positional batched tensors, including compatible vision modules, prompt image encoders and predict wrappers. Unsupported boundaries fall back. CPU, V100, other GPUs, classical models, ONNX, Triton and dual-model video retain their standard path. A CPU save/load smoke test exercises Torch Eager only.

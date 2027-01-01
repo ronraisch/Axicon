@@ -98,6 +98,10 @@ class NativeModel(VisionModel):
             )
             self.net.to(c.device).eval()
 
+        from .aituning import attach
+
+        attach(self, c)
+
     def preprocess(self, tile):
         return tile.pixels
 

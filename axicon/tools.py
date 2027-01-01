@@ -10,6 +10,9 @@ def register(commands):
     x.add_argument("--destination", required=True)
     x.add_argument("--remote")
     x.add_argument("--include", action="append", default=[])
+    x = commands.add_parser("aitune")
+    x.add_argument("suite")
+    x.add_argument("--output", default="compiled")
     x = commands.add_parser("certify")
     x.add_argument("suite")
     x.add_argument("--stage", choices=["integration", "production"], required=True)
@@ -109,6 +112,10 @@ def run(a):
         return Config.model_validate(yaml.safe_load(Path(a.config).read_text()))
 
     match a.cmd:
+        case "aitune":
+            from .aituning import tune
+
+            return tune(config(), a.suite, a.output)
         case "certify":
             from .certify import certify
 

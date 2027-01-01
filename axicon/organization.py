@@ -320,6 +320,8 @@ def contract(plan):
 
 
 def pipeline(plans):
+    from .aituning import eligible
+
     jobs = {"stages": ["compare", "integration", "production"]}
     for stage, p in plans.items():
         key = stage.upper()
@@ -348,6 +350,11 @@ def pipeline(plans):
                 ],
             },
         )
+        if eligible(p["config"]):
+            jobs[label]["tags"].append("axicon-" + p["config"]["gpu"])
+            jobs[label]["script"][-2] = (
+                f'python -m axicon.aitune_ci {stage} "$IMAGE" {p["sla"]["minRate"]} {p["sla"]["p95"]}'
+            )
         jobs["deploy-" + stage] = dict(
             stage=stage,
             environment=stage,
@@ -468,6 +475,8 @@ Owner — {plans["integration"]["owner"]} · {plans["integration"]["support"]}
 
 Each contract names the pixel source, broker, queues, units, schema and target rate. Provision queues before startup. Use an immutable image revision and unique request IDs. Never send credentials or raw pixels in messages. Deduplicate redeliveries by request ID. The deployment job prints the dashboard URL.
 
+GPU comparison jobs use separate calibration data in each stage suite’s tuning/ directory. Inspect reports/<stage>/aitune.json for the selected image, measured performance and any fallback. Keep calibration and holdout media disjoint.
+
 CI needs Git LFS, an Axicon runner with the matching SDK, Podman, a trusted registry and per-stage read-only suite mounts. Deploy jobs require oc and protected environment credentials. Configure AXICON_INTEGRATION_SUITE and AXICON_PRODUCTION_SUITE on the comparison runners. Keep the two suites independent. A fresh checkout is required for each job.
 """)
     (d / "AGENTS.md").write_text(f"""# Operate {c.name}
@@ -475,7 +484,7 @@ CI needs Git LFS, an Axicon runner with the matching SDK, Podman, a trusted regi
 1. Read answers.yaml, catalog.yaml and integrations/<stage>.json. Confirm the environment, namespace, owner, image and contract version. The research baseline is mounted outside this repository. Never print secrets or change production to debug.
 2. Trace metadata through RabbitMQ or FastAPI into the Image streamer ({plans["integration"]["source"]}), pixel preprocessing, {c.native.task if c.native else c.engine} inference, postprocessing and output. Locate the actual factory in component/axicon.yaml and the library lock in requirements.txt. Modify the source adapter or the reviewed dependency, never a compiled binary by hand.
 3. Use Grafana for pod comparisons and historical metrics. Start at /dashboard for recent requests on one worker. Check /ready, /live and /metrics on the internal Service. For a missing request inspect broker bindings and queue backlog. For 422 compare schema, prompt, size and revision. For 429 inspect capacity. For 502/504 check source access, latency, crop limits and upstream status before changing timeouts. For 503 inspect startup logs, weights, device compatibility and memory.
-4. Reproduce with the frozen suite using axicon certify from component/. Compare per-stage reports against research. Do not replace gold to turn a failure green. Run axicon validate for recorded inputs, then compare the packaged candidate in integration. Review output coordinates and latency before promoting the same commit. Never push fixtures, access tokens or raw credentials.
+4. Reproduce with the frozen suite using axicon certify from component/. Compare per-stage reports against research. For tuned targets review reports/<stage>/aitune.json for selection, quality and fallback before claiming acceleration. Do not replace gold to turn a failure green. Run axicon validate for recorded inputs, then compare the packaged candidate in integration. Review output coordinates and latency before promoting the same commit. Never push fixtures, access tokens or raw credentials.
 5. Check rollout history before intervention. An unhealthy rollout triggers oc rollout undo. Verify readiness and confirm the image after rollback. A first release may have no prior revision. Pause traffic and escalate to {plans["integration"]["support"]} when the previous revision is unavailable. Restore configuration separately if needed.
 """)
     (d / "CLAUDE.md").write_text("@AGENTS.md\n")

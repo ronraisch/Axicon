@@ -90,6 +90,8 @@ If equivalence fails compare decoded pixels, transformed tensors, raw prediction
 
 ## release
 
+Generated GPU compare jobs run AITune on eligible Torch components. Choose the catalog quality budget. Keep independent calibration media in tuning/ beside suite.json. Inspect reports/<stage>/aitune.json for selection or fallback. For an isolated save test install axicon-serving[aitune] and run axicon aitune PATH --output /tmp/tuned from the component directory. CPU uses Torch Eager for plumbing checks only.
+
 Read the existing organizational catalog. Resolve team, target, source, broker, budget, objective, quality, layout and dashboard. Use IDs or unique labels. Ask for missing bindings by logical name. Keep secret values out of prompts, code and reports.
 
 From the converted project run `axicon commission --catalog /path/catalog.yaml --answers /path/answers.yaml --destination ../service-ops`. This creates a local Git repository and commit using Git LFS. A submodule needs --remote and a destination in the parent checkout. Review the allowlist, dependencies, component/axicon.yaml, AGENTS.md and both integrations/*.json contracts. Check that the service can run without the research tree.

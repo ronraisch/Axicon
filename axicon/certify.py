@@ -34,7 +34,67 @@ def match(expected, actual, root):
             raise ValueError(f"{key} mismatch")
 
 
-def replay(c, root, cases, endpoint=None):
+def replay(c, root, cases, endpoint=None, quality=None):
+    # A non-zero tolerance is a labeled task budget, never a float tolerance.
+    evaluator = None
+    if (
+        quality is not None
+        and c.max_drop
+        and all(case.get("label") is not None for case in cases)
+    ):
+        from . import load
+
+        if c.quality_metric:
+            evaluator = load(c.quality_metric)
+        elif c.native and c.native.task == "detection":
+            from .quality import detection
+
+            def evaluator(predictions, labels):
+                items = []
+                for row in predictions:
+                    boxes = row["detections"]
+                    items.append(
+                        dict(
+                            boxes=[b["xyxy"] for b in boxes],
+                            scores=[b["score"] for b in boxes],
+                            labels=[b["class_id"] for b in boxes],
+                        )
+                    )
+                return {"map": detection(items, labels)["map"]}
+        elif not c.native:
+            evaluator = getattr(load(c.entrypoint)(), "evaluate", None)
+    actual = []
+
+    def check(case, result):
+        expected = case["expected"]
+        if evaluator is None:
+            match(expected, result, root)
+        else:
+            actual.append({k: result[k] for k in expected})
+
+    def finish():
+        if quality is None:
+            return
+        if evaluator is None:
+            quality["gate"] = "reference parity"
+            return
+        labels = np.asarray([case["label"] for case in cases])
+        baseline = evaluator([case["expected"] for case in cases], labels)
+        scores = evaluator(actual, labels)
+        if not baseline or baseline.keys() != scores.keys():
+            raise ValueError("missing quality metrics")
+        quality.update(gate="labeled", max_drop=c.max_drop, metrics={})
+        for key, score in scores.items():
+            ref = float(baseline[key])
+            score = float(score)
+            if not 0 <= score <= 1 or not 0 <= ref <= 1:
+                raise ValueError("invalid quality score")
+            quality["metrics"][key] = dict(
+                reference=ref, candidate=score, drop=ref - score
+            )
+            if ref - score > c.max_drop + 1e-12:
+                raise ValueError(f"quality gate: {key}")
+
     if c.video:
         from .video_runtime import Runner
         from . import Camera
@@ -54,7 +114,8 @@ def replay(c, root, cases, endpoint=None):
         for row, case in zip(rows, cases, strict=True):
             if row["index"] != case["index"]:
                 raise ValueError("frame order")
-            match(case["expected"], row["result"], root)
+            check(case, row["result"])
+        finish()
         return stats["fps"], stats["streams"]["review"]["p95_ms"], "video post-decode"
     from fastapi.testclient import TestClient
     from .service import create_app
@@ -76,7 +137,8 @@ def replay(c, root, cases, endpoint=None):
             r = client.post("/v1/predict", json=body)
             times.append(time.perf_counter() - start)
             r.raise_for_status()
-            match(case["expected"], r.json(), root)
+            check(case, r.json())
+    finish()
     return (
         len(times) / sum(times),
         float(np.percentile(times, 95) * 1000),
@@ -115,7 +177,13 @@ def certify(c, suite, stage, output, min_rate=0, p95=None, endpoint=None):
         )
         if c.weights:
             summary["weights_sha256"] = digest(c.weights)
-        rate, latency, scope = replay(c.model_copy(deep=True), root, cases, endpoint)
+        q = None
+        if os.getenv("AXICON_AITUNE_DIR") and not endpoint:
+            q = summary["quality"] = {}
+            summary["artifact_sha256"] = digest(
+                Path(os.environ["AXICON_AITUNE_DIR"]) / "model.ait"
+            )
+        rate, latency, scope = replay(c.model_copy(deep=True), root, cases, endpoint, q)
         summary.update(
             service_per_s=rate,
             service_p95_ms=latency,

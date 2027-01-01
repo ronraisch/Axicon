@@ -45,7 +45,7 @@ def package(c, destination, extra, minimal=False):
         if any(cam.uri.startswith("s3://") for cam in c.video.streams.values()):
             groups.append("s3")
         extra_spec = "[" + ",".join(groups) + "]"
-    (d / "requirements.txt").write_text(deps + f"\naxicon-serving{extra_spec}==0.6.0\n")
+    (d / "requirements.txt").write_text(deps + f"\naxicon-serving{extra_spec}==0.7.0\n")
     (d / "Containerfile").write_text("""ARG BASE=python:3.12-slim
 FROM ${BASE}
 WORKDIR /app

@@ -161,6 +161,7 @@ class Config(Strict):
     timeout: PositiveInt = 30
     resources: dict[str, str] = {"cpu": "1", "memory": "1Gi"}
     p95_ms: PositiveInt = 200
+    quality_metric: str | None = None
     max_drop: float = Field(0, ge=0, le=1)
 
     @model_validator(mode="after")

@@ -36,7 +36,9 @@ class Engine:
             else:
                 torch.set_num_threads(threads(c))
             self.net = self.model.load_model(c.weights).eval().to(c.device)
-            if c.engine == "compile":
+            from .aituning import attach
+
+            if not attach(self, c) and c.engine == "compile":
                 self.net = torch.compile(self.net)
         elif c.engine == "triton":
             import os
@@ -137,6 +139,14 @@ class Engine:
         return [{k: v[i] for k, v in out.items()} for i in range(len(x))]
 
     def warm(self):
+        from .aituning import end_warmup
+
+        try:
+            return self._warm()
+        finally:
+            end_warmup()
+
+    def _warm(self):
         c = self.c
         if c.native:
             return self.model.warm()
