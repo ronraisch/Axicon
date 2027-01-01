@@ -60,11 +60,20 @@ def main():
     tune = commands.add_parser("optimize-video")
     tune.add_argument("--search")
     tune.add_argument("--output", default="video-release")
+    from . import desk
     from .tools import register, run
 
+    desk.register(commands)
     existing = set(commands.choices)
     register(commands)
     a = p.parse_args()
+    if a.cmd == "ops":
+        import json
+
+        value = desk.run(a)
+        if value is not None:
+            print(json.dumps(value, indent=2, allow_nan=False))
+        return
     if a.cmd == "guide":
         from .guide import show
 
@@ -87,11 +96,20 @@ def main():
         target.parent.mkdir(parents=True, exist_ok=True)
         with target.open("x") as f:
             f.write(Path(__file__).with_name("SKILL.md").read_text())
+        if a.claude:
+            agents = root / "agents"
+            agents.mkdir(exist_ok=True)
+            for source in Path(__file__).parent.glob("axicon-*.md"):
+                dest = agents / source.name
+                if not dest.exists():
+                    with dest.open("x") as out:
+                        out.write(source.read_text())
         return
     sys.path.insert(0, str(Path.cwd()))
     c = Config.model_validate(yaml.safe_load(Path(a.config).read_text()))
     if c.video and a.cmd == "serve":
         import os
+
         from .fleet import shard
 
         if os.getenv("AXICON_SHARD"):
@@ -110,6 +128,7 @@ def main():
         p.error("Use video or optimize-video with a video config")
     if a.cmd == "crops":
         import uvicorn
+
         from .crops import crop_app
 
         return uvicorn.run(
@@ -121,6 +140,7 @@ def main():
         return package(c, a.output, a.include)
     if a.cmd == "benchmark":
         import asyncio
+
         from .starter import benchmark
 
         if a.n < 1:
@@ -139,6 +159,7 @@ def main():
         print("Warmup OK")
         if a.request or a.strict_fetch:
             import asyncio
+
             from .preflight import check
 
             if not asyncio.run(check(c, a.request, a.strict_fetch, a.report)):

@@ -101,7 +101,8 @@ def test_seek_roi(cfg):
 
 
 @pytest.mark.parametrize(
-    "policy", ["fixed_fps", "motion_based", "adaptive", "latest", "deadline"]
+    "policy",
+    ["fixed_fps", "motion_based", "adaptive", "adaptive_motion", "latest", "deadline"],
 )
 def test_sampling(cfg, policy):
     cfg.video.policy = policy

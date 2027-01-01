@@ -551,7 +551,7 @@ def build(root, monitor=None):
                 api_name="evaluate",
             )
         with gr.Tab("04   Plan"):
-            from .observe import capacity
+            from .desk import plan as estimate
 
             gr.Markdown(
                 "### Capacity from measured trials\nThe estimate reserves 20% headroom per replica. Confirm the result under sustained load."
@@ -564,15 +564,43 @@ def build(root, monitor=None):
                     label="Required frames or tiles per second", value=1000
                 )
                 budget = gr.Number(label="Latency ceiling · ms", value=200)
-            plan = gr.Button("Estimate replicas", variant="primary")
-            table = gr.JSON(label="Passing configurations")
-            plan.click(
-                lambda file, fps, ms: capacity(
-                    json.loads(local(root, file).read_text()), fps, ms
-                ),
-                [trial_path, target, budget],
-                table,
+            floor = gr.Slider(
+                0,
+                1,
+                value=0,
+                step=0.01,
+                label="Minimum quality across metrics · 0 allows unscored trials",
             )
+            plan = gr.Button("Estimate replicas", variant="primary")
+            chart = gr.ScatterPlot(
+                x="rate",
+                y="quality",
+                title="Passing trials · measured rate vs minimum quality",
+                tooltip=["trial", "replicas", "rate", "quality"],
+            )
+
+            def explore(file, fps, ms, minimum):
+                import pandas as pd
+
+                rows = estimate(
+                    json.loads(local(root, file).read_text()), fps, ms, minimum
+                )
+                return rows, pd.DataFrame(
+                    [
+                        (
+                            r.get("trial", i),
+                            r["replicas"],
+                            r["tiles_s"],
+                            r["quality_floor"],
+                        )
+                        for i, r in enumerate(rows)
+                        if r["quality_floor"] is not None
+                    ],
+                    columns=["trial", "replicas", "rate", "quality"],
+                )
+
+            table = gr.JSON(label="Passing configurations")
+            plan.click(explore, [trial_path, target, budget, floor], [table, chart])
         with gr.Tab("05   Live"):
             live = gr.JSON(label="Live status · rolling sample")
             gr.Button("Refresh").click(refresh, None, live)

@@ -1,6 +1,6 @@
 [![Axicon — From notebook to service. Play the launch film](docs/assets/launch.svg)](https://raw.githubusercontent.com/ronraisch/Axicon/main/docs/assets/Axicon-Launch-Cut.mp4)
 
-[**Watch the film · 42s**](https://raw.githubusercontent.com/ronraisch/Axicon/main/docs/assets/Axicon-Launch-Cut.mp4) · [Try it on CPU](#run-your-first-tile) · [Open Studio](docs/studio.md) · [Agent quickstart](AGENTS.md) · [עברית](examples/notebook/README.md)
+[**Watch the film · 48.5s**](https://raw.githubusercontent.com/ronraisch/Axicon/main/docs/assets/Axicon-Launch-Cut.mp4) · [Try it on CPU](#run-your-first-tile) · [Open Studio](docs/studio.md) · [Agent quickstart](AGENTS.md) · [עברית](examples/notebook/README.md)
 
 # The notebook works. Can we ship it?
 
@@ -9,6 +9,8 @@ Your best model is in `final_FINAL_ok.ipynb`. The checkpoint lives on a shared d
 Then someone asks for an API by Friday. Another team needs RabbitMQ. And after you compile the model, **how do you know it still gives the same answer?**
 
 **Axicon turns a computer vision experiment into a service and checks it against your research.** Keep the prediction code. Give the service a way to fetch pixels. Replay the same examples through the API before anyone depends on it.
+
+[Replay a request, compare releases and plan capacity](docs/release-tools.md) · [Claude and MCP](docs/release-tools.md#agent-workflow)
 
 ## Ship this model
 

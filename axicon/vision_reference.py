@@ -109,6 +109,7 @@ def capture_registered(p, root):
                     tracker = ByteTrackTracker(frame_rate=rate)
                     start_pts = float((source.start_time or 0) * source.time_base)
                     stamp = -1 / rate
+                prev = last = None
                 for i, f in enumerate(
                     islice(stream.decode(source), 3 if dense else 12)
                 ):

@@ -170,7 +170,7 @@ class Runner:
                                 else float("inf")
                             )
                             rate = v.fps
-                            if v.policy == "adaptive":
+                            if v.policy in ("adaptive", "adaptive_motion"):
                                 rate = max(
                                     v.min_fps, v.fps * (1 - q.qsize() / v.buffer)
                                 )
@@ -183,13 +183,19 @@ class Runner:
                             ):
                                 reason = "duplicate"
                             elif (
-                                v.policy == "motion_based"
+                                v.policy in ("motion_based", "adaptive_motion")
                                 and f.motion < v.motion_threshold
                                 and age < 1 / v.min_fps
                             ):
                                 reason = "stationary"
                             elif (
-                                v.policy in ("fixed_fps", "motion_based", "adaptive")
+                                v.policy
+                                in (
+                                    "fixed_fps",
+                                    "motion_based",
+                                    "adaptive",
+                                    "adaptive_motion",
+                                )
                                 and next_due is not None
                                 and f.timestamp + 1e-8 < next_due
                             ):

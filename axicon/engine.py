@@ -29,6 +29,8 @@ class Engine:
         if c.engine == "onnx":
             import onnxruntime as ort
 
+            ort.disable_telemetry_events()
+
             options = ort.SessionOptions()
             options.intra_op_num_threads = threads(c)
             self.session = ort.InferenceSession(

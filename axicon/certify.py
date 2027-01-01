@@ -9,6 +9,7 @@ import zlib
 from pathlib import Path
 
 import numpy as np
+
 from .research import digest
 
 
@@ -34,7 +35,7 @@ def match(expected, actual, root):
             raise ValueError(f"{key} mismatch")
 
 
-def replay(c, root, cases, endpoint=None, quality=None):
+def replay(c, root, cases, endpoint=None, quality=None, reviews=None):
     # A non-zero tolerance is a labeled task budget, never a float tolerance.
     evaluator = None
     if (
@@ -66,6 +67,8 @@ def replay(c, root, cases, endpoint=None, quality=None):
     actual = []
 
     def check(case, result):
+        if reviews is not None and len(reviews) < 6 and "request" in case:
+            reviews.append((case, result))
         expected = case["expected"]
         if evaluator is None:
             match(expected, result, root)
@@ -96,8 +99,8 @@ def replay(c, root, cases, endpoint=None, quality=None):
                 raise ValueError(f"quality gate: {key}")
 
     if c.video:
-        from .video_runtime import Runner
         from . import Camera
+        from .video_runtime import Runner
 
         rows = []
 
@@ -120,6 +123,7 @@ def replay(c, root, cases, endpoint=None, quality=None):
         finish()
         return stats["fps"], stats["streams"]["review"]["p95_ms"], "video post-decode"
     from fastapi.testclient import TestClient
+
     from .service import create_app
 
     c.amqp = None
@@ -186,6 +190,7 @@ def replay(c, root, cases, endpoint=None, quality=None):
 def certify(c, suite, stage, output, min_rate=0, p95=None, endpoint=None):
     from jinja2 import Environment
 
+    reviews = [] if os.getenv("AXICON_REVIEW_PIXELS") == "1" else None
     d = Path(output) / stage
     d.mkdir(parents=True, exist_ok=True)
     summary = {
@@ -221,7 +226,9 @@ def certify(c, suite, stage, output, min_rate=0, p95=None, endpoint=None):
             summary["artifact_sha256"] = digest(
                 Path(os.environ["AXICON_AITUNE_DIR"]) / "model.ait"
             )
-        rate, latency, scope = replay(c.model_copy(deep=True), root, cases, endpoint, q)
+        rate, latency, scope = replay(
+            c.model_copy(deep=True), root, cases, endpoint, q, reviews
+        )
         summary.update(
             service_per_s=rate,
             service_p95_ms=latency,
@@ -230,6 +237,9 @@ def certify(c, suite, stage, output, min_rate=0, p95=None, endpoint=None):
         )
         if rate < min_rate or (p95 is not None and latency > p95):
             raise ValueError("service budget exceeded")
+        from .evidence import baseline
+
+        baseline(summary)
         summary["passed"] = True
     except Exception as e:
         summary["failure"] = type(e).__name__
@@ -245,5 +255,13 @@ def certify(c, suite, stage, output, min_rate=0, p95=None, endpoint=None):
 <h1>{{s.component}} · {{s.stage}}</h1><h2>{{"PASS" if s.passed else "BLOCKED"}}</h2>
 <p>Research timing covers the reference function. Service timing covers the scope below. Equality is checked against recorded results, not ground truth.</p>
 <table>{% for k,v in s.items() %}<tr><th>{{ k }}</th><td>{{v}}</td></tr>{% endfor %}</table>""")
-        (d / "comparison.html").write_text(html.render(s=summary))
+        panels = []
+        for case, result in reviews or []:
+            from .evidence import preview
+
+            try:
+                panels.append(preview(root, case, result))
+            except Exception:
+                panels.append("<p>Overlay unavailable</p>")
+        (d / "comparison.html").write_text(html.render(s=summary) + "".join(panels))
     return summary

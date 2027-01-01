@@ -1,7 +1,6 @@
 """Turn closed selections into environment-specific bindings and integration contracts."""
 
 import json
-import re
 import subprocess
 from pathlib import Path
 from typing import Literal
@@ -9,6 +8,7 @@ from urllib.parse import urlsplit
 
 import yaml
 from pydantic import Field, PositiveInt
+
 from . import Config, Request, Strict
 from .deploy import resources
 
@@ -324,7 +324,7 @@ def contract(plan):
             path="/v1/predict",
             requestSchema=Request.model_json_schema(),
             example=body,
-            queues=c.amqp,
+            queues=list(c.amqp) if c.amqp else None,
             errors=[422, 429, 502, 503, 504],
         )
     if c.vision:
@@ -369,8 +369,9 @@ def pipeline(plans):
             tags=[f"axicon-{stage}"],
             script=[
                 f'export IMAGE="{image}"',
+                "python test_contract.py",
                 f'python render.py {stage} "$IMAGE"',
-                f'podman build --file component/Containerfile -t "$IMAGE" component',
+                'podman build --file component/Containerfile -t "$IMAGE" component',
                 f"mkdir -p reports/{stage}",
                 f'podman run --rm --env CI_COMMIT_SHA --network none --userns=keep-id --user "$(id -u):$(id -g)" {run_gpu} --cpus {p["config"]["resources"]["cpu"]} --memory {p["config"]["resources"]["memory"].replace("Gi", "g")} -v "$AXICON_{key}_SUITE:/fixtures:ro" -v "$PWD/reports:/reports:rw" "$IMAGE" axicon certify /fixtures --stage {stage} --output /reports --min-rate {p["sla"]["minRate"]} --p95 {p["sla"]["p95"]}',
                 'if [ "$CI_COMMIT_REF_PROTECTED" = true ]; then podman push "$IMAGE"; fi',
@@ -395,6 +396,9 @@ def pipeline(plans):
             jobs[label]["script"][-2] = (
                 f'python -m axicon.aitune_ci {stage} "$IMAGE" {p["sla"]["minRate"]} {p["sla"]["p95"]}'
             )
+        jobs[label]["script"][-2] += (
+            f" && python -m axicon.evidence reports/{stage}/comparison.json"
+        )
         jobs["deploy-" + stage] = dict(
             stage=stage,
             environment=stage,
@@ -425,7 +429,11 @@ p=plans[stage]
 Path('component/axicon.yaml').write_text(yaml.safe_dump(p['config']))
 Path('manifests').mkdir(exist_ok=True)
 Path(f'manifests/{stage}.yaml').write_text(yaml.safe_dump_all(manifests(p,image)))
-Path(f'integrations/{stage}.json').write_text(json.dumps(contract(p),indent=2,ensure_ascii=False))
+from axicon.desk import validate
+file=Path(f'integrations/{stage}.json')
+current=contract(p)
+validate(current,json.loads(file.read_text()))
+file.write_text(json.dumps(current,indent=2,ensure_ascii=False))
 """
 
 ROLLOUT = """import json,sys,os,subprocess
@@ -503,6 +511,17 @@ def commission(c, catalog, answers, destination, remote=None, extra=()):
     (d / "component/manifest.json").unlink()
     (d / "render.py").write_text(RENDER)
     (d / "rollout.py").write_text(ROLLOUT)
+    (d / "test_contract.py").write_text("""from pathlib import Path
+import json
+from axicon.desk import validate
+
+def test_contracts():
+    for stage in ("integration","production"):
+        validate(json.loads((Path(__file__).parent/"integrations"/(stage+".json")).read_text()))
+
+if __name__=="__main__":
+    test_contracts()
+""")
     (d / "integrations").mkdir()
     for stage, p in plans.items():
         doc = contract(p)

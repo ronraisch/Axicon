@@ -82,6 +82,7 @@ def register(commands):
     x = commands.add_parser("gateway")
     x.add_argument("stable")
     x.add_argument("candidate")
+    x.add_argument("--candidate-version")
     x.add_argument("--percent", type=float, default=0)
     x.add_argument("--shadow", type=float, default=10)
     x.add_argument("--max-disagreement", type=float, default=1)
@@ -222,6 +223,7 @@ def run(a):
                     a.percent,
                     a.shadow,
                     max_disagreement=a.max_disagreement,
+                    candidate_version=a.candidate_version,
                 ),
                 host="127.0.0.1",
                 port=a.port,

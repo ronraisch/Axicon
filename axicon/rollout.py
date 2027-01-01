@@ -22,6 +22,7 @@ def gateway(
     max_errors=0.05,
     max_disagreement=1,
     transport=None,
+    candidate_version=None,
 ):
     if not (
         0 <= percent <= 100
@@ -68,6 +69,7 @@ def gateway(
         if other is None:
             failures.append(body)
         monitor.add(key, base, other)
+        monitor.rows[key]["source"] = body["source"]
         history.append((other is None, monitor.rows[key].get("disagree", False)))
         if len(history) == window:
             errors, diff = zip(*history)
@@ -78,7 +80,10 @@ def gateway(
 
     async def trial(body, base):
         try:
-            other = await call(candidate, body)
+            other = await call(
+                candidate,
+                {**body, "model_version": candidate_version or body["model_version"]},
+            )
         except (ValueError, httpx.HTTPError):
             other = None
         observe(body, base, other)
@@ -95,6 +100,7 @@ def gateway(
             failures.append(body)
             raise HTTPException(502, "stable unavailable") from None
         monitor.add(key, base)
+        monitor.rows[key]["source"] = body["source"]
         if rollback is None and bucket < percent * 100:
             other = await trial(body, base)
             if other is not None and rollback is None:
@@ -124,6 +130,16 @@ def gateway(
             "tested": len(history),
             "failed": len(failures),
         }
+
+    @app.get("/observations")
+    async def observations():
+        return dict(monitor.rows)
+
+    @app.get("/review")
+    async def review():
+        from .desk import learn
+
+        return learn(monitor.rows, 50)
 
     @app.get("/failures")
     async def failed():

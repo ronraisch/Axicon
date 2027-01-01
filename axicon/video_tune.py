@@ -1,7 +1,7 @@
 """Constrained replay search. Never sample a live endpoint for tuning."""
 
-import math
 import json
+import math
 from pathlib import Path
 
 import numpy as np
@@ -162,6 +162,14 @@ Rejected trials include the gate that failed.</p>
     )
 
 
+def decoders(c, s):
+    if s.decoders:
+        return s.decoders
+    if c.video.decoder != "auto":
+        return [c.video.decoder]
+    return ["cpu", "nvdec"] if c.device == "cuda" else ["cpu"]
+
+
 async def optimize_video(c, s, dest):
     v = c.video
     if not v or v.mode == "live":
@@ -178,7 +186,7 @@ async def optimize_video(c, s, dest):
     axes = {
         "batch": s.batches or sorted({1, c.batch}),
         "buffer": s.buffers or sorted({2, v.buffer}),
-        "decoder": s.decoders or [v.decoder],
+        "decoder": decoders(c, s),
         "rate": s.rates or [None],
         "copies": s.copies,
         "threads": s.threads or [v.decode_threads],

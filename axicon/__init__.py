@@ -4,12 +4,12 @@ from typing import Literal
 
 import numpy as np
 from pydantic import (
-    model_validator,
     BaseModel,
     ConfigDict,
     Field,
     NonNegativeInt,
     PositiveInt,
+    model_validator,
 )
 
 
@@ -93,7 +93,13 @@ class Video(Strict):
     decoder: Literal["auto", "cpu", "nvdec", "torchcodec"] = "auto"
     decode_threads: PositiveInt = 1
     policy: Literal[
-        "process_all", "latest", "fixed_fps", "adaptive", "deadline", "motion_based"
+        "process_all",
+        "latest",
+        "fixed_fps",
+        "adaptive",
+        "adaptive_motion",
+        "deadline",
+        "motion_based",
     ] = "process_all"
     fps: float = Field(10, gt=0)
     min_fps: float = Field(1, gt=0)

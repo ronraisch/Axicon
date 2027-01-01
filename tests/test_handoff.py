@@ -109,3 +109,17 @@ def test_replicas_use_platform_metrics():
     assert all(
         k not in json.dumps(pod) for k in ("AXICON_LIVE_", "AXICON_LOKI_", "8443")
     )
+
+
+def test_generated_contract_roundtrip():
+    from axicon.desk import validate, choices
+
+    catalog = read(ROOT / "organization/catalog.yaml")
+    assert "lava" in choices(catalog)["broker"]
+    plans = resolve(cfg(), catalog, read(ROOT / "organization/answers.yaml"))
+    for name, plan in plans.items():
+        doc = contract(plan)
+        assert validate(doc, json.loads(json.dumps(doc)))
+        steps = pipeline(plans)["compare-" + name]["script"]
+        assert "python test_contract.py" in steps
+        assert "axicon.evidence" in steps[-2]

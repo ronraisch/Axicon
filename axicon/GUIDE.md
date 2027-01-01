@@ -116,3 +116,7 @@ Identify component, commit, stage, pod, model version and one redacted request I
 | Dashboard 401 | Check the dashboard Secret binding when AXICON_STAGE is set. Never print its values. |
 
 Keep production unchanged during diagnosis. Report the failing stage, smallest reproduction, evidence and next safe action.
+
+Run `axicon ops doctor` in a trusted service. For a Studio shipment run `axicon ops replay ../request.json --fixtures ../fixtures`. For interactive testing run `axicon ops sandbox --fixtures ../fixtures` and open /docs on localhost port 8081. Both run the configured engine with RabbitMQ disabled. Use `axicon ops incident recent.json` for a dashboard export. On a trusted local machine AXICON_REVIEW_PIXELS=1 enables rendered detection and mask comparisons in certify reports. These reports embed pixels.
+
+Use `axicon ops --help` for catalog, route, contract, drift, learn and plan. The ops deploy command is a preview of the two contracts. Set AXICON_BASELINES to an approved reports directory in CI to enforce stage-specific performance gates. The agents extra enables the optional read-only stdio server via `axicon ops mcp`.
