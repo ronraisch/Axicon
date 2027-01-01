@@ -44,7 +44,9 @@ def faster(base, candidate):
 
 def check_split(suite, calibration, video):
     if video:
-        if digest(suite / "video.mp4") == digest(calibration / "video.mp4"):
+        from .video_formats import recording
+
+        if digest(recording(suite)) == digest(recording(calibration)):
             raise ValueError("same video in both suites")
         return
 

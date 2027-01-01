@@ -58,7 +58,7 @@ def test_doc_navigation():
                     doc,
                     ref,
                 )
-    for img in ("traffic", "axicon"):
+    for img in ("traffic", "axicon", "launch"):
         ElementTree.parse(ROOT / f"docs/assets/{img}.svg")
 
 

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 460" width="1280" height="460" role="img" aria-labelledby="title">
+<title id="title">Axicon. From notebook to service. Play the 42-second launch film.</title>
+<defs><pattern id="grid" width="38" height="38" patternUnits="userSpaceOnUse"><path d="M38 0H0V38" stroke="#6873ff" fill="none" opacity=".45"/></pattern></defs>
+<rect width="1280" height="460" fill="#0c0e14"/>
+<path d="M890 0H1280V460H690Z" fill="#3641ee"/>
+<path d="M890 0H1280V460H690Z" fill="url(#grid)"/>
+<g fill="#ccff34" transform="translate(70 51) skewX(-23)"><rect width="14" height="39"/><rect x="23" width="14" height="39"/><rect x="46" width="14" height="39"/></g>
+<g fill="#f2f4ef" font-family="DejaVu Sans,Arial,sans-serif" font-weight="bold">
+<text x="145" y="86" font-size="40" letter-spacing="-2">Axicon</text>
+<text x="56" y="207" font-size="83" letter-spacing="-5">From notebook</text>
+<text x="56" y="301" font-size="96" letter-spacing="-5" fill="#ccff34">to service.</text>
+<text x="62" y="395" font-family="monospace" font-size="22" letter-spacing="2">WATCH THE LAUNCH   /   00:42</text>
+</g>
+<circle cx="1026" cy="230" r="163" fill="none" stroke="#9096ff" stroke-width="2"/>
+<circle cx="1026" cy="230" r="123" fill="#ccff34"/>
+<path d="M995 171L1088 230L995 289Z" fill="#0c0e14"/>
+</svg>

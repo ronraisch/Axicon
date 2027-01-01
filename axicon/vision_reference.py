@@ -97,14 +97,20 @@ def capture_registered(p, root):
                 import supervision as sv
                 from trackers import ByteTrackTracker
 
-                video = Path(shutil.copyfile(video, root / "video.mp4"))
+                video = Path(
+                    shutil.copyfile(video, root / ("video" + video.suffix.lower()))
+                )
+            from .video_formats import video_stream
+
             with av.open(str(video)) as stream:
+                source = video_stream(stream)
                 if not dense:
-                    tracker = ByteTrackTracker(
-                        frame_rate=float(stream.streams.video[0].average_rate)
-                    )
+                    rate = float(source.average_rate or 10)
+                    tracker = ByteTrackTracker(frame_rate=rate)
+                    start_pts = float((source.start_time or 0) * source.time_base)
+                    stamp = -1 / rate
                 for i, f in enumerate(
-                    islice(stream.decode(video=0), 3 if dense else 12)
+                    islice(stream.decode(source), 3 if dense else 12)
                 ):
                     im = f.to_image()
                     if dense:
@@ -137,9 +143,12 @@ def capture_registered(p, root):
                             ),
                             class_id=np.array([r["class_id"] for r in rows], dtype=int),
                         )
-                        tr = tracker.update(
-                            d, frame=np.asarray(im), timestamp=float(f.time)
+                        stamp = (
+                            float(f.time) - start_pts
+                            if f.pts is not None
+                            else stamp + 1 / rate
                         )
+                        tr = tracker.update(d, frame=np.asarray(im), timestamp=stamp)
                         result["tracks"] = [
                             dict(
                                 track_id=int(tr.tracker_id[j]),

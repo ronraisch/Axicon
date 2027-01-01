@@ -114,7 +114,9 @@ def decode(c, key, epoch, backend):
         container = stack.enter_context(
             av.open(uri, timeout=(c.timeout, v.stale_seconds), options=opts, hwaccel=hw)
         )
-        stream = container.streams.video[0]
+        from .video_formats import video_stream
+
+        stream = video_stream(container)
         stream.thread_count = v.decode_threads
         if backend == "nvdec" and not stream.codec_context.is_hwaccel:
             raise RuntimeError("NVDEC unavailable")

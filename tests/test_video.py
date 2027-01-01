@@ -396,3 +396,106 @@ def test_motion_and_expiry_by_source_time(kind):
     for t in np.arange(0.32, 0.69, 0.02):
         step(engine, float(t), False)
     assert step(engine, 0.7)[0]["track_id"] == tid
+
+
+@pytest.mark.parametrize(
+    "ext,codec",
+    [
+        ("mp4", "libx264"),
+        ("mp4", "libx265"),
+        ("mts", "libx264"),
+        ("h265", "libx265"),
+        ("mpeg", "mpeg2video"),
+        ("mjpg", "mjpeg"),
+        ("f4v", "libx264"),
+        ("webm", "libsvtav1"),
+        ("mxf", "mpeg2video"),
+        ("h264", "libx264"),
+        ("hevc", "libx265"),
+        ("asf", "wmv2"),
+        ("3g2", "mpeg4"),
+        ("vob", "mpeg2video"),
+        ("mov", "prores_ks"),
+        ("mkv", "ffv1"),
+        ("webm", "libvpx-vp9"),
+        ("avi", "mjpeg"),
+        ("ts", "mpeg2video"),
+        ("flv", "flv"),
+        ("wmv", "wmv2"),
+        ("m4v", "mpeg4"),
+        ("3gp", "mpeg4"),
+        ("mjpeg", "mjpeg"),
+        ("mpg", "mpeg2video"),
+        ("m2ts", "libx264"),
+        ("ivf", "libvpx"),
+    ],
+)
+def test_video_formats(cfg, tmp_path, ext, codec):
+    from axicon.video_formats import recording
+    from axicon.registry import media
+    from axicon.video_formats import VIDEO_SUFFIXES
+
+    path = tmp_path / ("video." + ext)
+    with av.open(
+        str(path),
+        "w",
+        format={
+            "m4v": "mp4",
+            "m2ts": "mpegts",
+            "wmv": "asf",
+            "mts": "mpegts",
+            "h265": "hevc",
+            "mjpg": "mjpeg",
+            "f4v": "mp4",
+        }.get(ext),
+    ) as dst:
+        st = dst.add_stream(codec, rate=25)
+        if codec == "libx265":
+            st.options = {"x265-params": "pools=1:log-level=error"}
+        if codec == "libsvtav1":
+            st.options = {"preset": "12", "svtav1-params": "lp=2"}
+        st.width, st.height = 128, 96
+        st.pix_fmt = {"mjpeg": "yuvj420p", "prores_ks": "yuv422p10le"}.get(
+            codec, "yuv420p"
+        )
+        for i in range(8):
+            pic = av.VideoFrame.from_ndarray(
+                np.full((96, 128, 3), 20 + i * 25, np.uint8), format="rgb24"
+            )
+            for packet in st.encode(pic):
+                dst.mux(packet)
+        for packet in st.encode():
+            dst.mux(packet)
+    assert media([path], tmp_path, VIDEO_SUFFIXES) == [recording(tmp_path)]
+    for cam in cfg.video.streams.values():
+        cam.uri = str(path)
+    rows, stats = run(cfg)
+    assert stats["frames"] == 16
+    for key in ["a", "b"]:
+        selected = [r for r in rows if r["stream"] == key]
+        assert np.all(np.diff([r["timestamp"] for r in selected]) > 0)
+        assert np.all(np.diff([r["result"]["value"] for r in selected]) > 15)
+    if ext == "webm" and codec == "libvpx-vp9":
+        from axicon.certify import replay
+
+        cases = [
+            dict(index=r["index"], expected=r["result"])
+            for r in rows
+            if r["stream"] == "a"
+        ]
+        assert replay(cfg, tmp_path, cases)[0] > 0
+
+
+def test_video_split_and_ambiguity(tmp_path):
+    from axicon.aitune_ci import check_split
+    from axicon.video_formats import recording
+
+    tuning = tmp_path / "tuning"
+    tuning.mkdir()
+    (tmp_path / "video.WebM").write_bytes(b"data")
+    (tuning / "video.mp4").write_bytes(b"data")
+    with pytest.raises(ValueError, match="same video"):
+        check_split(tmp_path, tuning, True)
+    (tmp_path / "video.avi").write_bytes(b"other")
+    with pytest.raises(ValueError, match="exactly one"):
+        recording(tmp_path)

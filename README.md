@@ -1,24 +1,39 @@
-![Axicon • From notebook to service](docs/assets/axicon.svg)
+[![Axicon — From notebook to service. Play the launch film](docs/assets/launch.svg)](https://raw.githubusercontent.com/ronraisch/Axicon/main/docs/assets/Axicon-Launch-Cut.mp4)
 
-[**Agent entry point**](AGENTS.md) · [Run a model](#run-your-first-tile) · [Notebook walkthrough בעברית](examples/notebook/README.md) · [Studio](docs/studio.md) · [Operations](docs/operations.md) · [Reference](docs/runtime.md)
+[**Watch the film · 42s**](https://raw.githubusercontent.com/ronraisch/Axicon/main/docs/assets/Axicon-Launch-Cut.mp4) · [Try it on CPU](#run-your-first-tile) · [Open Studio](docs/studio.md) · [Agent quickstart](AGENTS.md) · [עברית](examples/notebook/README.md)
 
-# Axicon
+# The notebook works. Can we ship it?
 
-[Vision-language models](docs/vision.md) · Send a tile to vLLM or an OpenAI-compatible server, compare two images, or ask a model to verify only uncertain detections.
+Your best model is in `final_FINAL_ok.ipynb`. The checkpoint lives on a shared drive. The demo works as long as you remember to run cell 9 first.
 
-[Automatic NVIDIA AITune](docs/operations.md#automatic-nvidia-aitune) · Choose a quality budget. GitLab tests the packaged service on the target GPU and keeps the original when the candidate fails to earn its place.
+Then someone asks for an API by Friday. Another team needs RabbitMQ. And after you compile the model, **how do you know it still gives the same answer?**
 
-**Turn a computer vision experiment into a service you can check against the original.** Give Axicon a prediction function and a source of pixels. It handles image windows, video frames, batching, HTTP or RabbitMQ, and per-stage metrics. The research code remains the reference for what the service should return.
-
-Python 3.12+  ·  NumPy  ·  PyTorch  ·  ONNX Runtime  ·  Triton gRPC  ·  Early release
-
-> **Working with a coding agent?** Start with [AGENTS.md](AGENTS.md) in the SDK. In a separate research repo run `axicon guide migrate`. The installed guide also works offline. Ask for just one task or the exact JSON Schema.
+**Axicon turns a computer vision experiment into a service and checks it against your research.** Keep the prediction code. Give the service a way to fetch pixels. Replay the same examples through the API before anyone depends on it.
 
 ## Ship this model
 
-[Try the original SAM notebook](examples/ship/README.md) in **Studio → Ship**. Choose a research folder and click **Scan folder**. Studio can generate ship.yaml from prompt notebooks, detector packages and registered TorchVision models. [See the discovery checks](benchmarks/tasks/discovery.md) for image, optical flow and tracking examples. Select a prompt or sample if needed and review the generated profile. One click runs the selected research cells, builds a package, starts a local API and checks its output against the original. With organizational bindings it also generates a separate Git repository, two contracts, GitLab CI and OpenShift manifests for review.
+[Try the original SAM notebook](examples/ship/README.md) with Python 3.12+ from this checkout.
 
-The preview runs on loopback. Remote rollout stays behind the existing CI approvals.
+~~~sh
+python -m pip install -e '.[studio,video]'
+axicon studio --root /path/to/trusted/workspace
+~~~
+
+1. **Scan the research folder.** Open **Studio → Ship** and choose **Scan folder**. For [supported notebooks and packages](benchmarks/tasks/discovery.md), Axicon proposes a checkpoint, an example and an inference path. Resolve any ambiguous choices.
+2. **Click Ship this model.** Review the code first. Axicon runs the selected cells, builds the service and starts a local API.
+3. **Compare the answers.** Did the same box prompt produce the same mask? Inspect the [replay results](#what-the-tests-actually-show). With a team catalog, generate a service repo, integration contracts, GitLab CI and OpenShift manifests. Your team approves the rollout.
+
+## What happens after the demo?
+
+| The next question | Where to start |
+| --- | --- |
+| “Can our clients send an image ID instead of a 2 GB file?” | [Read only the requested pixels](docs/runtime.md) from S3, NFS or an image API. |
+| “Can it follow a camera when the frame rate drops?” | [Run multiple streams](#take-the-video-path) and track motion using frame timestamps. |
+| “Can we make it faster without losing accuracy?” | [Compare NVIDIA AITune candidates](docs/operations.md#automatic-nvidia-aitune) against a quality budget and the service SLA. |
+| “Can a model double-check uncertain detections?” | [Send selected crops to a VLM](docs/vision.md) through vLLM or a compatible API. |
+| “The request failed. Was it the model?” | [Trace the request](docs/trace.md) through pixel retrieval, inference and delivery. |
+
+> **Using Claude Code or Codex?** Start with [AGENTS.md](AGENTS.md). In your own research repo, run `axicon guide migrate` for the offline handoff workflow.
 
 ## Run your first tile
 
@@ -83,6 +98,8 @@ flowchart LR
 **A tile crosses the network as metadata.** The worker reads the pixels from S3, NFS, a crop API or a registered connector. If a crop is too large, the HTTP reader can split it, fetch the pieces concurrently and reassemble the original window before inference. [See when parallel reads help and when they hurt](benchmarks/parallel_fetch.md).
 
 ## Take the video path
+
+**Bring the recording you already have.** [26 recognized extensions](docs/video.md#recording-formats) cover camera footage, browser exports and research archives. Keep the original WebM, MOV or transport stream through discovery and CI replay.
 
 [![Find the lime cars • Open the reproducible video project](docs/assets/traffic.svg)](examples/launch/README.md)
 

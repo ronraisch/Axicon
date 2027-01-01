@@ -15,6 +15,18 @@ axicon serve
 
 Open http://127.0.0.1:8080/ for the live table. The API also provides /status, /ready, /live and /metrics. A replay ends at EOF. Use video.mode live only for continuous sources. Serve runs the configured streams automatically, without accepting arbitrary URLs from HTTP. It does not expose the raster prediction route in video mode. Add --backend torch or --backend cuda at initialization and install the relevant extras. For trackers install the tracking extra in place of video so only one OpenCV distribution owns cv2. Include system OpenCV runtime libraries in the base image. For device tensors pin TorchCodec separately to match Torch, FFmpeg and the driver. For s3:// use the s3 extra. Never put credentials in versioned YAML.
 
+## Recording formats
+
+Studio discovery, tracking references, service replay and CI split checks use the same [file list](../axicon/video_formats.py). Keep one recording named `video.<extension>` next to suite.json, for example `video.webm`. Preserve the original encoding. Do not rename a WebM to MP4. Camera URIs can have any name. PyAV probes the actual media and skips embedded cover art.
+
+| Source | Example recordings |
+| --- | --- |
+| Cameras and broadcast | TS, MTS, M2TS, MXF, MJPEG, MJPG, raw H.264 and HEVC |
+| Web and mobile | WebM, MP4, M4V, MOV, 3GP, 3G2, FLV, F4V, OGV |
+| Archives and research | MKV, AVI, WMV, ASF, MPG, MPEG, VOB, IVF |
+
+The CPU regression suite encodes short fixtures and runs two streams through the worker, checking ordered timestamps and output values. It covers H.264, H.265, ProRes, FFV1, VP8, VP9 and AV1 among others. OGV/Theora was decoded separately. File extensions are discovery hints. Codec availability, hardware support, seekability and timestamp quality depend on the media and the installed FFmpeg build. Raw streams without PTS use an estimated cadence. Use timestamped containers when timing matters. Playlists with external segments are not portable single-file fixtures. Event clips are still written as MP4.
+
 ## Configuration
 
 ~~~yaml

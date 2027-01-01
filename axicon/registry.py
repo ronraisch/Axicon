@@ -128,7 +128,9 @@ def media(paths, base, suffixes):
 def candidates(paths, weights, base, add):
     calls, registries = evidence(paths)
     images = media(paths, base, (".png", ".jpg", ".jpeg", ".webp"))
-    videos = media(paths, base, (".mp4", ".mov", ".mkv", ".avi"))
+    from .video_formats import VIDEO_SUFFIXES
+
+    videos = media(paths, base, VIDEO_SUFFIXES)
     for w in weights:
         sha = digest(w)
         exact = [

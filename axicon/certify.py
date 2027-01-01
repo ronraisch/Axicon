@@ -108,7 +108,9 @@ def replay(c, root, cases, endpoint=None, quality=None):
         v = c.video
         v.mode = "offline"
         v.sink = v.clips_dir = v.checkpoint_dir = None
-        v.streams = {"review": Camera(uri=str(root / "video.mp4"))}
+        from .video_formats import recording
+
+        v.streams = {"review": Camera(uri=str(recording(root)))}
         v.max_frames = len(cases)
         stats = asyncio.run(Runner(c, capture).run())
         for row, case in zip(rows, cases, strict=True):
