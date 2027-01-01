@@ -61,7 +61,7 @@ def replay(c, root, cases, endpoint=None, quality=None):
                         )
                     )
                 return {"map": detection(items, labels)["map"]}
-        elif not c.native:
+        elif not c.native and c.entrypoint:
             evaluator = getattr(load(c.entrypoint)(), "evaluate", None)
     actual = []
 
@@ -131,16 +131,49 @@ def replay(c, root, cases, endpoint=None, quality=None):
         if endpoint
         else TestClient(create_app(c), raise_server_exceptions=True)
     ) as client:
-        for i, case in enumerate(cases):
+
+        def predict(item):
+            i, case = item
             body = {**case["request"], "model_version": c.version, "request_id": str(i)}
             start = time.perf_counter()
             r = client.post("/v1/predict", json=body)
-            times.append(time.perf_counter() - start)
+            elapsed = time.perf_counter() - start
             r.raise_for_status()
-            check(case, r.json())
+            return elapsed, r.json()
+
+        from concurrent.futures import ThreadPoolExecutor
+
+        concurrency = min(c.capacity, c.vision.profile.concurrency) if c.vision else 1
+        start = time.perf_counter()
+        if concurrency > 1:
+            with ThreadPoolExecutor(concurrency) as pool:
+                responses = list(pool.map(predict, enumerate(cases)))
+        else:
+            responses = list(map(predict, enumerate(cases)))
+        duration = time.perf_counter() - start
+        if c.vision and quality is not None and not endpoint:
+            from prometheus_client.parser import text_string_to_metric_families
+
+            samples = {
+                s.name: s.value
+                for family in text_string_to_metric_families(
+                    client.get("/metrics").text
+                )
+                for s in family.samples
+                if s.labels.get("stage") == "vlm_ttft"
+            }
+            count = samples.get("axicon_stage_seconds_count", 0)
+            if count:
+                quality["mean_ttft_ms"] = (
+                    1000 * samples["axicon_stage_seconds_sum"] / count
+                )
+            quality["concurrency"] = concurrency
+        for case, (elapsed, result) in zip(cases, responses, strict=True):
+            times.append(elapsed)
+            check(case, result)
     finish()
     return (
-        len(times) / sum(times),
+        len(times) / (duration if c.vision else sum(times)),
         float(np.percentile(times, 95) * 1000),
         "loopback HTTP including pixel reads"
         if endpoint
@@ -178,6 +211,9 @@ def certify(c, suite, stage, output, min_rate=0, p95=None, endpoint=None):
         if c.weights:
             summary["weights_sha256"] = digest(c.weights)
         q = None
+        if c.vision and not endpoint:
+            q = summary["quality"] = {}
+            summary["task"] = c.vision.task
         if os.getenv("AXICON_AITUNE_DIR") and not endpoint:
             q = summary["quality"] = {}
             summary["artifact_sha256"] = digest(

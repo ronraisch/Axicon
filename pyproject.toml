@@ -3,10 +3,11 @@ requires=["setuptools>=70"]
 build-backend="setuptools.build_meta"
 [project]
 name="axicon-serving"
-version="0.7.0"
+version="0.8.0"
 requires-python=">=3.12"
 dependencies=["jinja2>=3.1","fastapi>=0.115,<1","uvicorn","httpx[socks]>=0.27","pydantic>=2.10,<3","numpy>=2","pyyaml","prometheus-client","tenacity>=9","aio-pika>=9","rasterio>=1.4"]
 [project.optional-dependencies]
+vlm=["openai>=1.90,<3","Pillow>=10","jsonschema>=4.22"]
 aitune=["aitune==0.8.0","torch>=2.8"]
 studio=["nbformat>=5","gradio>=6,<7","libcst>=1.5","psutil","jinja2>=3.1","optuna>=4","scipy","torchmetrics","pycocotools","shapely","scikit-learn","onnxruntime","onnx","torch>=2.6","torchvision"]
 telemetry=["opentelemetry-sdk","opentelemetry-exporter-otlp-proto-http","psutil"]
@@ -20,7 +21,7 @@ s3=["s3fs"]
 cpu=["onnxruntime"]
 torch=["torch>=2.6","onnx","onnxscript"]
 triton=["tritonclient[grpc]"]
-test=["pytest","Pillow","onnx","onnxruntime","ruff"]
+test=["openai>=1.90,<3","jsonschema>=4.22","pytest","Pillow","onnx","onnxruntime","ruff"]
 [project.scripts]
 axicon="axicon.cli:main"
 [tool.setuptools]

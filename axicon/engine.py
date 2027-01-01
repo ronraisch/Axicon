@@ -8,6 +8,14 @@ from .hardware import gpu_info, threads
 class Engine:
     def __init__(self, c):
         self.c = c
+        self.remote = None
+        if c.vision:
+            from .vlm import Remote
+
+            self.remote = Remote(c)
+            if c.engine in ("vllm", "openai"):
+                self.model = self.remote
+                return
         if c.native:
             from .native import NativeModel
 
@@ -53,6 +61,9 @@ class Engine:
 
     def run(self, x):
         c = self.c
+        if c.engine in ("vllm", "openai"):
+            self.remote.client.metrics = getattr(self, "stage", None)
+            return list(self.remote.client.pool.map(self.remote.infer, x))
         if c.native:
             return self.model.infer(x)
         match c.engine:
@@ -138,7 +149,15 @@ class Engine:
             raise ValueError("invalid outputs")
         return [{k: v[i] for k, v in out.items()} for i in range(len(x))]
 
+    def close(self):
+        if self.remote:
+            self.remote.client.close()
+
     def warm(self):
+        if self.remote:
+            self.remote.client.metrics = getattr(self, "stage", None)
+        if self.c.engine in ("vllm", "openai"):
+            return
         from .aituning import end_warmup
 
         try:

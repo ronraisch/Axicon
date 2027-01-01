@@ -9,6 +9,7 @@ Axicon turns a computer vision inference routine into an image or video worker. 
 | Start a component | [start](axicon/GUIDE.md#start) | starter.py, cli.py | test_guides.py |
 | Convert research | [migrate](axicon/GUIDE.md#migrate) | research.py, intake.py, convert_task.py | test_handoff.py, test_lab.py |
 | Implement inference | [model](axicon/GUIDE.md#model) | __init__.py, engine.py, native.py | test_axicon.py |
+| Deploy a vision-language model | [Vision guide](docs/vision.md) | vlm.py, vision_config.py, vision_ci.py | test_vision.py |
 | Fetch a tile or add a connector | [pixels](axicon/GUIDE.md#pixels) | pixels.py, fetch.py, preflight.py | test_fetch.py, test_streams.py |
 | Handle requests and queues | [trace](docs/trace.md) | service.py, observe.py | test_axicon.py |
 | Process streams | [video](axicon/GUIDE.md#video) | video_io.py, video_runtime.py, video_state.py | test_video.py |

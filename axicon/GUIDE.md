@@ -43,6 +43,8 @@ Use a fresh destination. Sizes are height then width. Native routes use RGB uint
 
 ## model
 
+For a vision chat service, install the vlm extra and run `axicon init service --backend vllm` or use openai. Set AXICON_VLM_URL to an approved /v1 base and supply AXICON_VLM_KEY outside Git. Set vision.endpoint to the served model name locally, or its catalog alias for commission. Metadata can include question or pair. See docs/vision.md for task outputs, video, detector verification and tuning.
+
 In a new `axicon init demo` project replace algorithm.py with the following. Keep `entrypoint: algorithm:Model` in axicon.yaml.
 
 ~~~python

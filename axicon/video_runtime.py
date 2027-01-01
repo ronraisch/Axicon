@@ -85,6 +85,8 @@ class Runner:
     def init(self):
         self.engine = Engine(self.c)
         self.engine.stage = self.stage
+        if self.engine.remote:
+            self.engine.remote.client.metrics = self.stage
         self.heads = {k: load(path) for k, path in self.v.heads.items()}
         self.fast = (
             Engine(self.c.model_copy(update={"entrypoint": self.v.fast_model}))
@@ -326,6 +328,8 @@ class Runner:
                 k = f.stream
                 with span("video.post"), self.stage.labels("post").time():
                     out, events = self.sessions[k].consume(pred, f, self.heads)
+                    if self.c.vision and self.c.vision.verify_below is not None:
+                        out = engine.remote.verify(out, f)
                 if isinstance(out, dict) and "detections" in out:
                     detections = out["detections"]
                     self.mark(k, "objects", len(detections))
@@ -451,6 +455,8 @@ class Runner:
             return self.summary()
         finally:
             self.ready = False
+            if self.c.vision:
+                self.engine.close()
             for pool in pools.values():
                 pool.shutdown(wait=False)
             for s in self.sessions.values():

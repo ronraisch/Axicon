@@ -51,6 +51,7 @@ class Request(ImageRef):
     job_id: str = ""
     model_version: str
     prompt: Prompt | None = None
+    question: str | None = Field(None, min_length=1, max_length=4096)
     pair: ImageRef | None = None
 
 
@@ -135,15 +136,21 @@ class Video(Strict):
         return self
 
 
+from .vision_config import Vision
+
+
 class Config(Strict):
+    vision: Vision | None = None
     native: Native | None = None
     video: Video | None = None
     fetch: dict[str, FetchPolicy] = {}
     name: str = Field(pattern="^[a-z][a-z0-9-]{0,39}$")
     version: str
-    entrypoint: str
+    entrypoint: str = ""
     weights: str = ""
-    engine: Literal["python", "onnx", "torch", "compile", "triton"] = "python"
+    engine: Literal[
+        "python", "onnx", "torch", "compile", "triton", "vllm", "openai"
+    ] = "python"
     device: Literal["cpu", "cuda"] = "cpu"
     sources: dict[str, str]
     bands: list[PositiveInt] = Field(default=[1], min_length=1)
@@ -166,6 +173,35 @@ class Config(Strict):
 
     @model_validator(mode="after")
     def validate_fetch_sources(self):
+        remote = self.engine in ("vllm", "openai")
+        if remote and (
+            not self.vision or self.native or self.device != "cpu" or self.weights
+        ):
+            raise ValueError("remote inference requires vision and a CPU client")
+        if not remote and not self.entrypoint:
+            raise ValueError("local adapter entrypoint required")
+        if self.vision:
+            v = self.vision
+            if self.dtype != "uint8" or self.bands != [1, 2, 3]:
+                raise ValueError("vision requires RGB uint8")
+            if remote != (v.verify_below is None):
+                raise ValueError("use verify_below only after a detector")
+            if self.video and (
+                self.video.fast_model
+                or self.video.decoder == "torchcodec"
+                or v.task == "visual_comparison"
+                or (remote and self.video.tracker)
+            ):
+                raise ValueError("use single-model PyAV video")
+            if v.task == "video_qa" and not self.video:
+                raise ValueError("video_qa requires video")
+            if (
+                self.video
+                and not v.prompt
+                and v.task in ("video_qa", "vqa", "visual_verification", "grounding")
+            ):
+                raise ValueError("provide video prompt")
+
         if self.native:
             if (
                 self.engine != "python"
@@ -234,3 +270,6 @@ class StatefulVideoModel(VisionModel):
 
     def consume(self, outputs, frame, state):
         return self.postprocess(outputs, frame)
+
+
+from .vlm import VLM as VLM

@@ -68,7 +68,7 @@ class Runtime:
                     results = await asyncio.to_thread(
                         lambda: self.engine.run(
                             [x for x, _ in items]
-                            if self.c.native
+                            if self.c.native or self.c.engine in ("vllm", "openai")
                             else np.stack([x for x, _ in items])
                         )
                     )
@@ -101,9 +101,22 @@ class Runtime:
                 or (r.window.height, r.window.width) != c.size
             ):
                 raise HTTPException(422, "unsupported input")
+            remote = c.engine in ("vllm", "openai")
+            if r.question and (
+                not remote
+                or c.vision.task not in ("vqa", "visual_comparison", "grounding")
+            ):
+                raise HTTPException(422, "question not allowed")
+            if (
+                remote
+                and c.vision.task in ("vqa", "grounding", "visual_verification")
+                and not (r.question or c.vision.prompt)
+            ):
+                raise HTTPException(422, "missing question")
             protocol = c.native.protocol if c.native else None
             if bool(r.prompt) != (protocol == "prompt") or bool(r.pair) != bool(
-                c.native and c.native.task == "dense"
+                (c.native and c.native.task == "dense")
+                or (remote and c.vision.task == "visual_comparison")
             ):
                 raise HTTPException(422, "prompt or image pair incompatible with task")
             if r.pair and (
@@ -152,6 +165,16 @@ class Runtime:
                     advance("Preprocessing")
                     with self.stage.labels("pre").time(), span("pre"):
                         x = await asyncio.to_thread(self.engine.model.preprocess, tile)
+                        if remote:
+                            x = (
+                                [x]
+                                + (
+                                    [self.engine.model.preprocess(second)]
+                                    if second
+                                    else []
+                                ),
+                                r.question,
+                            )
                         if c.native:
                             x = (
                                 x,
@@ -172,6 +195,12 @@ class Runtime:
                     with self.stage.labels("post").time(), span("post"):
                         result = await asyncio.to_thread(
                             self.engine.model.postprocess, out, tile
+                        )
+                    if c.vision and not remote:
+                        advance("VLM verification")
+                        result = await asyncio.wait_for(
+                            asyncio.to_thread(self.engine.remote.verify, result, tile),
+                            c.timeout,
                         )
                     json.dumps(result, allow_nan=False)
                     status = "ok"
@@ -199,6 +228,9 @@ class Runtime:
             code = 504
             raise HTTPException(504, "timeout") from None
         except Exception:
+            if c.vision:
+                code = 502
+                raise HTTPException(502, "vision inference failed") from None
             logging.exception("prediction failed")
             raise HTTPException(503, "prediction failed") from None
         finally:
@@ -272,7 +304,9 @@ class Runtime:
         self.pixels = Pixels(self.c, self.registry)
         tasks = [
             asyncio.create_task(self.batches())
-            for _ in range(self.c.capacity if self.c.engine == "triton" else 1)
+            for _ in range(
+                self.c.capacity if self.c.engine in ("triton", "vllm", "openai") else 1
+            )
         ]
         tag = None
         try:
@@ -304,6 +338,7 @@ class Runtime:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
             await self.pixels.close()
+            await asyncio.to_thread(self.engine.close)
 
 
 def create_app(c):

@@ -77,6 +77,10 @@ def resources(c, image, secret=None, pvc=None, monitor=True):
                 ),
             )
         )
+    if c.vision and c.vision.target and c.vision.target.server:
+        from .vision_config import sidecar
+
+        sidecar(pod, c.vision)
     selector = dict(matchLabels=labels.copy())
     yield obj(
         "Deployment",

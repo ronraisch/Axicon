@@ -160,8 +160,24 @@ def resolve(config, catalog, answers):
             c.sources = {"pixels": source.uri}
             if broker.secret:
                 c.amqp = (q + ".in", q + ".out")
+        if c.vision:
+            from .vision_config import Endpoint
+
+            c.vision.target = Endpoint.model_validate(
+                catalog["models"][c.vision.endpoint][stage]
+            )
+            if c.engine in ("openai", "vllm") and c.device != "cpu":
+                raise ValueError(
+                    "choose CPU worker budget, GPU belongs to dedicated server"
+                )
         c = Config.model_validate(c.model_dump())
         bindings = {}
+        if c.vision and c.engine == "triton":
+            if not c.vision.target.triton_secret:
+                raise ValueError("provide TRITON_URL secret")
+            bindings["TRITON_URL"] = c.vision.target.triton_secret
+        if c.vision and c.vision.target.secret:
+            bindings["AXICON_VLM_KEY"] = c.vision.target.secret
         if source.secret:
             keys = {
                 "s3": [
@@ -294,7 +310,11 @@ def contract(plan):
         )
         if c.native and c.native.protocol == "prompt":
             body["prompt"] = dict(points=[[w // 2, h // 2]], labels=[1])
-        if c.native and c.native.task == "dense":
+        if c.vision and c.vision.task in ("vqa", "grounding") and not c.vision.prompt:
+            body["question"] = "Which way is the truck facing?"
+        if (c.native and c.native.task == "dense") or (
+            c.vision and c.vision.task == "visual_comparison"
+        ):
             body["pair"] = {
                 **{k: body[k] for k in ("source", "revision", "window")},
                 "image_id": "next.png",
@@ -307,7 +327,21 @@ def contract(plan):
             queues=c.amqp,
             errors=[422, 429, 502, 503, 504],
         )
+    if c.vision:
+        result["modelEndpoint"] = c.vision.endpoint
+        result["visionTask"] = c.vision.task
+        if c.vision.verify_below is None:
+            result["task"] = c.vision.task
     outputs = {
+        "vqa": "answer",
+        "video_qa": "answer",
+        "visual_verification": "found, explanation",
+        "captioning": "answer",
+        "visual_comparison": "answer",
+        "visual_classification": "label",
+        "structured_extraction": "result",
+        "embedding": "embedding[]",
+        "grounding": "boxes[] xyxy",
         "detection": "detections[] with xyxy, score, class_id",
         "tracking": "tracks[] with track_id, xyxy, class_id, score",
         "segmentation": "masks[] or detections[].mask in compressed COCO RLE",
@@ -350,7 +384,13 @@ def pipeline(plans):
                 ],
             },
         )
-        if eligible(p["config"]):
+        if p["config"].get("vision"):
+            jobs[label]["tags"].append("axicon-vlm")
+            jobs[label]["rules"] = [{"if": '$CI_COMMIT_REF_PROTECTED == "true"'}]
+            jobs[label]["script"][-2] = (
+                f'python -m axicon.vision_ci {stage} "$IMAGE" {p["sla"]["minRate"]} {p["sla"]["p95"]}'
+            )
+        elif eligible(p["config"]):
             jobs[label]["tags"].append("axicon-" + p["config"]["gpu"])
             jobs[label]["script"][-2] = (
                 f'python -m axicon.aitune_ci {stage} "$IMAGE" {p["sla"]["minRate"]} {p["sla"]["p95"]}'
@@ -449,6 +489,8 @@ def commission(c, catalog, answers, destination, remote=None, extra=()):
         }
         for k, group in QUESTIONS.items()
     }
+    if c.vision:
+        subset["models"] = {c.vision.endpoint: catalog["models"][c.vision.endpoint]}
     for name, obj in [
         ("catalog.yaml", subset),
         ("answers.yaml", answers),

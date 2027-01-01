@@ -38,7 +38,7 @@ def chart(c, a):
             {
                 "apiVersion": "v2",
                 "name": c.name,
-                "version": "0.7.0",
+                "version": "0.8.0",
                 "type": "application",
             }
         )

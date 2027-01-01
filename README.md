@@ -4,6 +4,8 @@
 
 # Axicon
 
+[Vision-language models](docs/vision.md) · Send a tile to vLLM or an OpenAI-compatible server, compare two images, or ask a model to verify only uncertain detections.
+
 [Automatic NVIDIA AITune](docs/operations.md#automatic-nvidia-aitune) · Choose a quality budget. GitLab tests the packaged service on the target GPU and keeps the original when the candidate fails to earn its place.
 
 **Turn a computer vision experiment into a service you can check against the original.** Give Axicon a prediction function and a source of pixels. It handles image windows, video frames, batching, HTTP or RabbitMQ, and per-stage metrics. The research code remains the reference for what the service should return.

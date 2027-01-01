@@ -34,7 +34,8 @@ def init(path, backend, video=False):
 
     root = Path(path)
     root.mkdir()
-    torch = backend != "classic"
+    remote = backend in ("vllm", "openai")
+    torch = backend not in ("classic", "vllm", "openai")
     cfg = dict(
         name="my-vision",
         version="1",
@@ -56,12 +57,28 @@ def init(path, backend, video=False):
         (root / "search.yaml").write_text(
             "frames: 120\nbatches: [1, 4]\nbuffers: [2, 8]\ncopies: [1, 2]\n"
         )
+    if remote:
+        cfg.pop("entrypoint")
+        cfg.update(
+            engine=backend,
+            bands=[1, 2, 3],
+            dtype="uint8",
+            batch=1,
+            vision=dict(
+                endpoint="vision-large",
+                task="video_qa" if video else "vqa",
+                prompt="Describe what you see.",
+            ),
+        )
+        if video:
+            cfg["video"]["window"] = 4
     (root / "axicon.yaml").write_text(yaml.safe_dump(cfg))
-    (root / "algorithm.py").write_text(TORCH if torch else CLASSIC)
+    if not remote:
+        (root / "algorithm.py").write_text(TORCH if torch else CLASSIC)
     if not video:
         (root / "data/v1").mkdir(parents=True)
         rng = np.random.default_rng(42)
-        for name in ["tune", "holdout"]:
+        for name in [] if remote else ["tune", "holdout"]:
             x = rng.integers(0, 65536, (16, 1, 128, 128), dtype=np.uint16)
             np.savez(root / (name + ".npz"), pixels=x)
         with rasterio.open(
@@ -70,11 +87,13 @@ def init(path, backend, video=False):
             driver="GTiff",
             width=128,
             height=128,
-            count=1,
-            dtype="uint16",
+            count=3 if remote else 1,
+            dtype="uint8" if remote else "uint16",
             transform=from_origin(0, 128, 1, 1),
         ) as ds:
-            ds.write(x[0])
+            ds.write(
+                rng.integers(0, 256, (3, 128, 128), dtype=np.uint8) if remote else x[0]
+            )
         r = Request(
             request_id="test",
             model_version="1",
@@ -91,7 +110,7 @@ def init(path, backend, video=False):
             if video
             else ("[torch]" if torch else "")
         )
-        + "==0.7.0\n"
+        + "==0.8.0\n"
     )
     (root / "Containerfile").write_text("""ARG BASE=python:3.12-slim
 FROM ${BASE}
@@ -103,6 +122,14 @@ COPY algorithm.py axicon.yaml ./
 USER 10001
 CMD ["axicon","serve","--host","0.0.0.0"]
 """)
+    if remote:
+        (root / "requirements.txt").write_text(
+            "axicon-serving[" + ("video," if video else "") + "vlm]==0.8.0\n"
+        )
+        d = root / "Containerfile"
+        d.write_text(
+            d.read_text().replace("COPY algorithm.py axicon.yaml", "COPY axicon.yaml")
+        )
     (root / ".dockerignore").write_text(
         "*\n!algorithm.py\n!axicon.yaml\n!requirements.txt\n"
     )
@@ -123,6 +150,16 @@ Start here in the service directory. Run `axicon guide {topic}` and read axicon.
 """,
         encoding="utf-8",
     )
+    if remote:
+        doc = root / "AGENTS.md"
+        doc.write_text(
+            doc.read_text()
+            .replace(" and algorithm.py", "")
+            .replace(
+                "Start here",
+                "Set AXICON_VLM_URL to the approved /v1 base and inject AXICON_VLM_KEY outside Git. Replace vision-large with the served model ID or use its catalog binding. Start here",
+            )
+        )
     (root / "CLAUDE.md").write_text("@AGENTS.md\n")
     dest = root / ".agents/skills/research-to-axicon"
     dest.mkdir(parents=True)

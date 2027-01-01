@@ -46,3 +46,8 @@ objectives:
 quality:
   strict: {label: "שקילות לפלט הייחוס", drop: 0}
   half: {label: "עד חצי נקודת אחוז במדד מתויג", drop: 0.005}
+models:
+  vision-large:
+    label: Vision QA
+    integration: {model: vision-a, url: "https://vlm.test.example.invalid/v1", secret: vision-key}
+    production: {model: vision-b, url: "https://vlm.prod.example.invalid/v1", secret: vision-key}

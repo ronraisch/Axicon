@@ -40,7 +40,11 @@ def main():
     i = commands.add_parser("init")
     i.add_argument("path")
     i.add_argument("--video", action="store_true")
-    i.add_argument("--backend", choices=["torch", "cuda", "classic"], default="classic")
+    i.add_argument(
+        "--backend",
+        choices=["torch", "cuda", "classic", "vllm", "openai"],
+        default="classic",
+    )
     b = commands.add_parser("benchmark")
     b.add_argument("--request", default="request.json")
     b.add_argument("-n", type=int, default=64)
